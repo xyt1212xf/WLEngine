@@ -35,6 +35,7 @@ namespace ML
 		explicit CLightSceneProxy(const FInitParams& InParams);
 
         ~CLightSceneProxy();
+		CLightSceneInfo* GetLightSceneInfo() const { return LightSceneInfo; }
 
 	private:
 		void SetLightSceneInfo(CLightSceneInfo* InInfo) { LightSceneInfo = InInfo; }

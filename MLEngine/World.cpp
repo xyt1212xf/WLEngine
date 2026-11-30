@@ -15,11 +15,13 @@ namespace ML
 	CWorld::CWorld(const std::string& name)
 	{
 		mName = name;
+		Scene.SetRenderCommandQueue(&RenderCommands);
 	}
 
 	CWorld::CWorld(std::string&& name) noexcept
 	{
 		mName = std::move(name);
+		Scene.SetRenderCommandQueue(&RenderCommands);
 	}
 
 	CWorld::~CWorld()

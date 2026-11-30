@@ -18,6 +18,8 @@
 #include <forward_list>
 #include <functional>
 #include <type_traits>
+#include <deque>
+
 #if defined(__GNUC__) || defined(__SNC__) || defined(__clang__) || defined(__ghs__)
 	#define ALIGN_OF(T) __alignof__(T)
 	#define ALIGN_TYPE(val) __attribute__((aligned(val)))

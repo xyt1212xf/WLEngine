@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include <shared_mutex>
 #include "Common.h"
 #include "Matrix.h"
 #include "MeshBatch.h"
@@ -82,6 +83,28 @@ namespace ML
 	};
 
 	//====================================================================
+	// UE: ENQUEUE_RENDER_COMMAND
+	//
+	// 游戏线程投递、渲染线程执行的单向命令队列。
+	// 执行过程在锁外进行：游戏线程只在"交换缓冲区"那一瞬间被阻塞，
+	// 不会因为渲染线程执行了一堆命令而卡住。
+	//====================================================================
+	class MLENGINE_API FRenderCommandQueue
+	{
+	public:
+		using FCommand = std::function<void(CScene&)>;
+
+		void Enqueue(FCommand InCommand);
+
+		// 渲染线程在帧首调用：取出全部待处理命令并就地执行。
+		void Drain(CScene& Scene);
+
+	private:
+		std::mutex				mMutex;
+		std::vector<FCommand>	mPending;
+	};
+
+	//====================================================================
 	// CScene
 	// 渲染线程拥有的场景状态。图元注册/注销/更新全部走这里。
 	//====================================================================
@@ -123,10 +146,12 @@ namespace ML
 		
 		int32 GetNumPrimitives() const;
 
+		void SetRenderCommandQueue(FRenderCommandQueue* InQueue) { RenderCommands = InQueue; }
+
 		void AddLight(CLightComponent* Light);
 		// UE: FSceneInterface::RemoveLight(FLightSceneProxy*) —— 此时 proxy 已存在。
 		// proxy 所有权在场景：摘链并删除。游戏/渲染线程均可调（持锁）。
-		void RemoveLight(CLightSceneProxy* Proxy);
+		void RemoveLight(CLightComponent* Light);
 
 		// UE: FSceneInterface 只有 SetSkyLight / DisableSkyLight 两个天空光接口，
 		// 都收 proxy。SetSkyLight = 注册 + 激活（SkyLights.AddUnique + SkyLight
@@ -164,7 +189,12 @@ namespace ML
 		void RebuildIndex();
 
 	private:
-		mutable std::mutex										LightsArrayCritical;
+		// UE: FScene::LightsLock（FRWLock）。保护 LightsArray /
+		// DirectionalLightsArray / SkyLightsArray / SkyLight。
+		// 游戏线程注册/注销走独占锁；渲染线程 Gather/GetSkyLight 走共享锁。
+		mutable std::shared_mutex								LightsLock;
+		// 延迟删除队列引用（渲染线程执行删除命令）
+		FRenderCommandQueue* RenderCommands = nullptr;
 		std::vector<CLightSceneInfo*>							LightsArray;
 		std::vector<CLightSceneInfo*>							DirectionalLightsArray;
 		// UE: FScene::SkyLights —— SkyLight 是平级代理，不进 LightsArray
@@ -178,25 +208,5 @@ namespace ML
 		std::unordered_map<uint32, std::pair<EProxyBucket, size_t>>	IndexById;
 	};
 
-	//====================================================================
-	// UE: ENQUEUE_RENDER_COMMAND
-	//
-	// 游戏线程投递、渲染线程执行的单向命令队列。
-	// 执行过程在锁外进行：游戏线程只在"交换缓冲区"那一瞬间被阻塞，
-	// 不会因为渲染线程执行了一堆命令而卡住。
-	//====================================================================
-	class MLENGINE_API FRenderCommandQueue
-	{
-	public:
-		using FCommand = std::function<void(CScene&)>;
 
-		void Enqueue(FCommand InCommand);
-
-		// 渲染线程在帧首调用：取出全部待处理命令并就地执行。
-		void Drain(CScene& Scene);
-
-	private:
-		std::mutex				mMutex;
-		std::vector<FCommand>	mPending;
-	};
 }

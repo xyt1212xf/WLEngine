@@ -19,6 +19,8 @@
 #include "LightSceneProxy.h"
 #include "LightSceneInfo.h"
 #include "MeshDrawSortKey.h"
+#include "DynamicConstantRing.h"
+#include "DX12Device.h"
 
 namespace ML
 {
@@ -45,17 +47,15 @@ namespace ML
 
 	CRenderer::~CRenderer()
 	{
-		SafeRelease(mLightConstantsCB);
+		SafeDelete(mFrameConstants);
 	}
 
 	bool CRenderer::Initialise()
 	{
-		mLightConstantsCB = new CRHIBuffer();
-		
-		FrameLights.Ambient = { 0.15f, 0.15f, 0.2f, 0.0f };
+		mFrameConstants = new CDynamicConstantRing();
 
-		mLightConstantsCB->Create(EBufferType::Constant, sizeof(FLightFrameConstants), 0, &FrameLights);
-		return true;
+		FrameLights.Ambient = { 0.15f, 0.15f, 0.2f, 0.0f };
+		return mFrameConstants->Create(mpGraphicPlug->GetDevice());
 	}
 
 	void CRenderer::_Draw()
@@ -91,10 +91,23 @@ namespace ML
 			return;
 		}
 
-		mLightConstantsCB->UpdateData(&FrameLights, sizeof(FLightFrameConstants));
-		CRHIDevice* pRHIDevice = mpGraphicPlug->GetDevice();
-		ID3D12GraphicsCommandList* pCmd = pRHIDevice->GetCommandList();
+		//mLightConstantsCB->UpdateData(&FrameLights, sizeof(FLightFrameConstants));
 
+		//const D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress = LightCB.GpuVA;
+
+		CRHIDevice* pRHIDevice = mpGraphicPlug->GetDevice();
+
+		CDynamicConstantRing::FAllocation LightCB = mFrameConstants->Alloc(
+			sizeof(FLightFrameConstants), pRHIDevice->GetPendingFrameFenceValue());
+		if (LightCB.CpuPtr)
+		{
+			memcpy(LightCB.CpuPtr, &FrameLights, sizeof(FLightFrameConstants));
+		}
+		else
+		{
+			return;
+		}
+		const D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress = LightCB.GpuVA;
 		const std::vector<FSceneView>& Views = mViewFamily.GetViews();
 		if (Views.empty())
 		{
@@ -111,8 +124,7 @@ namespace ML
 		// Folded into the material's PSO cache key so wireframe and solid get distinct PSOs.
 
 		const bool bWireframe = mViewFamily.IsWireframe();
-
-		D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress = mLightConstantsCB->GetResource()->GetGPUVirtualAddress();
+		ID3D12GraphicsCommandList* pCmd = pRHIDevice->GetCommandList();
 		// Opaque first (writes depth), then translucent (sorted, no depth write).
 		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mSkyBatches, bWireframe, LightCBAddress, EMeshPass::SkyPass);
 		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mOpaqueBatches, bWireframe, LightCBAddress, EMeshPass::BasePass);

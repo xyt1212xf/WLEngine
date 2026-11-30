@@ -484,7 +484,7 @@ namespace ML
 		LightProxy->SetLightSceneInfo(LightSceneInfo);   // UE: FLightSceneProxy::SetLightSceneInfo
 		Light->SetSceneProxy(LightProxy);                // UE: 组件持有 proxy 回指（OnUnregister 用）
 
-		std::lock_guard<std::mutex> Lock(LightsArrayCritical);
+		std::unique_lock<std::shared_mutex> Lock(LightsLock);
 		LightsArray.push_back(LightSceneInfo);
 		if (ELightGPUType::Directional == LightProxy->GetLightType())
 		{
@@ -492,34 +492,56 @@ namespace ML
 		}
 	}
 
-	void CScene::RemoveLight(CLightSceneProxy* Proxy)
+	void CScene::RemoveLight(CLightComponent* Light)
 	{
-		if (nullptr == Proxy)
+		if (nullptr == Light)
 		{
 			return;
 		}
 
-		std::lock_guard<std::mutex> Lock(LightsArrayCritical);
-		// UE: FScene::RemoveLight(FLightSceneProxy*)。proxy 所有权在场景：
-		// 摘链并同步删除（UE 延迟到场景更新阶段销毁，语义一致）。
-		for (size_t i = 0; i < LightsArray.size(); ++i)
+		CLightSceneProxy* Proxy = Light->GetSceneProxy();
+		if (nullptr == Proxy)
 		{
-			if (LightsArray[i] && LightsArray[i]->Proxy == Proxy)
+			return;
+		}
+		Light->SetSceneProxy(nullptr);   // UE: 注销后组件不再持有，对象归场景延迟删
+		CLightSceneInfo* Info = Proxy->GetLightSceneInfo();
+
+		{
+			std::unique_lock<std::shared_mutex> Lock(LightsLock);
+			for (size_t i = 0; i < LightsArray.size(); ++i)
 			{
-				SafeDelete(LightsArray[i]);
-				LightsArray.erase(LightsArray.begin() + i);
-				break;
+				if (LightsArray[i] && LightsArray[i]->Proxy == Proxy)
+				{
+					LightsArray.erase(LightsArray.begin() + i);
+					break;
+				}
+			}
+			for (size_t i = 0; i < DirectionalLightsArray.size(); ++i)
+			{
+				if (DirectionalLightsArray[i] && DirectionalLightsArray[i]->Proxy == Proxy)
+				{
+					DirectionalLightsArray.erase(DirectionalLightsArray.begin() + i);
+					break;
+				}
 			}
 		}
-		for (size_t i = 0; i < DirectionalLightsArray.size(); ++i)
+		if (nullptr == Info)
 		{
-			if (DirectionalLightsArray[i] && DirectionalLightsArray[i]->Proxy == Proxy)
-			{
-				DirectionalLightsArray.erase(DirectionalLightsArray.begin() + i);
-				break;
-			}
+			// 从未登记：渲染线程从未见过它，直接删安全
+			SafeDelete(Proxy);
+			return;
 		}
-		SafeDelete(Proxy);
+		if (RenderCommands)
+		{
+			// 删除命令在渲染线程的 Drain（帧首）执行：此时上一帧的
+			// Gather/Pack 已全部结束，解引用安全。
+			RenderCommands->Enqueue([Info, Proxy](CScene&) mutable
+				{
+					SafeDelete(Info);
+					SafeDelete(Proxy);
+				});
+		}
 	}
 
 	void CScene::SetSkyLight(CSkyLightSceneProxy* Light)
@@ -528,7 +550,7 @@ namespace ML
 		{
 			return;
 		}
-		std::lock_guard<std::mutex> Lock(LightsArrayCritical);
+		std::unique_lock<std::shared_mutex> Lock(LightsLock);
 		SkyLight = Light;
 		if (std::find(SkyLightsArray.begin(), SkyLightsArray.end(), Light) == SkyLightsArray.end())
 		{
@@ -542,7 +564,7 @@ namespace ML
 		{
 			return;
 		}
-		std::lock_guard<std::mutex> Lock(LightsArrayCritical);
+		std::unique_lock<std::shared_mutex> Lock(LightsLock);
 		if (SkyLight == Light)
 		{
 			SkyLight = nullptr;
@@ -556,7 +578,7 @@ namespace ML
 
 	void CScene::GatherLightsForView(const FSceneView& View, std::vector<CLightSceneInfo*>& OutLights) const
 	{
-		std::lock_guard<std::mutex> Lock(LightsArrayCritical);
+		std::shared_lock<std::shared_mutex> Lock(LightsLock);
 
 		const FConvexVolume Frustum = FConvexVolume::FromViewProj(View.ViewMatrices.ViewProjMatrix);
 		const Vec3F& Eye = View.ViewMatrices.ViewOrigin;
@@ -593,7 +615,7 @@ namespace ML
 
 	CSkyLightSceneProxy* CScene::GetSkyLight() const
 	{
-		std::lock_guard<std::mutex> Lock(LightsArrayCritical);
+		std::shared_lock<std::shared_mutex> Lock(LightsLock);
 		return SkyLight;
 	}
 

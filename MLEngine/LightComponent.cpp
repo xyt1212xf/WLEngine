@@ -19,7 +19,7 @@ namespace ML
 			{
 				if (CWorld* World = GEngine->GetWorld())
 				{
-					World->GetScene().RemoveLight(SceneProxy);
+					World->GetScene().RemoveLight(this);
 				}
 			}
 			SceneProxy = nullptr;

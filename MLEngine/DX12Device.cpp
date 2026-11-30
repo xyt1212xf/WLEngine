@@ -564,17 +564,22 @@ namespace ML
 		return mSamplerHeap->GetGPUDescriptorHandleForHeapStart();
 	}
 
+	void CDX12RHIDevice::WaitForFrameFenceValue(UINT64 Value)
+	{
+		if (mFence->GetCompletedValue() < Value)
+		{
+			mFence->SetEventOnCompletion(Value, mFenceEvent);
+			WaitForSingleObject(mFenceEvent, INFINITE);
+		}
+	}
+
 	void CDX12RHIDevice::_WaitCommandQueue()
 	{
 		// Wait for the frame slot we are about to record into (not the previous frame).
 		// No hardcoded & 0x01 - works for any FrameCount.
 		const UINT64 fenceToWait = mFenceValues[mFrameIndex];
 
-		if (mFence->GetCompletedValue() < fenceToWait)
-		{
-			mFence->SetEventOnCompletion(fenceToWait, mFenceEvent);
-			WaitForSingleObject(mFenceEvent, INFINITE);
-		}
+		WaitForFrameFenceValue(fenceToWait);
 	}
 
 	bool CDX12RHIDevice::_InitRTV()

@@ -12,14 +12,16 @@ namespace ML
 	{
 		if (SceneProxy)
 		{
-			if (GEngine)
+			if (CWorld* World = GEngine ? GEngine->GetWorld() : nullptr)
 			{
-				if (CWorld* World = GEngine->GetWorld())
-				{
-					World->GetScene().DisableSkyLight(SceneProxy);
-				}
+				World->GetScene().DisableSkyLight(SceneProxy); 
+				CSkyLightSceneProxy* Proxy = SceneProxy;
+				World->EnqueueRenderCommand([Proxy](CScene&) mutable
+					{
+						SafeDelete(Proxy);
+					});
 			}
-			SafeDelete(SceneProxy);
+			SceneProxy = nullptr;
 		}
 	}
 

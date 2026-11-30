@@ -5,6 +5,7 @@
 #include "LightShader.h"
 #include "ViewMatrices.h"
 
+
 namespace ML
 {
 	enum  RendererType
@@ -31,6 +32,8 @@ namespace ML
 	class CScene;
 	class CLightSceneInfo;
 	class CWorld;
+	class CDynamicConstantRing;
+
 
 	class MLENGINE_API CRenderer
 	{
@@ -64,7 +67,8 @@ namespace ML
 
 	private:
 		CGraphicPlug*	mpGraphicPlug = nullptr;
-		CRHIBuffer*		mLightConstantsCB = nullptr;
+		//CRHIBuffer*		mLightConstantsCB = nullptr;
+		CDynamicConstantRing*	mFrameConstants = nullptr;
 		CPipelineState* mCurrentPSO = nullptr;
 		ID3D12RootSignature* mCurrentRS = nullptr;
 

@@ -63,6 +63,11 @@ namespace ML
 		// base-color fetch until per-material sampler states arrive.
 		D3D12_GPU_DESCRIPTOR_HANDLE GetStaticSamplerGPUHandle() const;
 
+		UINT64 GetPendingFrameFenceValue() const { return mFenceValue; }
+
+		// CPU 阻塞等待帧 fence 达到指定值（复用现有 mFenceEvent）。
+		void WaitForFrameFenceValue(UINT64 Value);
+
 	private:
 		void _GetHardwareAdapter(_In_ IDXGIFactory1* pFactory, _Outptr_result_maybenull_ IDXGIAdapter1** ppAdapter, bool requestHighPerformanceAdapter = true);
 		void _WaitCommandQueue();
