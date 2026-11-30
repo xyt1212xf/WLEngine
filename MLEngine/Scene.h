@@ -136,7 +136,7 @@ namespace ML
 		void DisableSkyLight(CSkyLightSceneProxy* Light);
 
 		// 渲染线程：把全部可见灯打包成 GPU uniform（对标 UE light uniform buffer）。
-		void GatherLights(std::vector<CLightSceneInfo*>& OutLights) const;
+		void GatherLightsForView(const FSceneView& View, std::vector<CLightSceneInfo*>& OutLights) const;
 
 		CSkyLightSceneProxy* GetSkyLight() const;
 

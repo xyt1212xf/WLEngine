@@ -91,14 +91,10 @@ namespace ML
 			return;
 		}
 
-		//_GatherAndSortLights(pWorld->GetScene());
-		//_SetupLightShaderParameters(pWorld->GetScene());
 		mLightConstantsCB->UpdateData(&FrameLights, sizeof(FLightFrameConstants));
 		CRHIDevice* pRHIDevice = mpGraphicPlug->GetDevice();
 		ID3D12GraphicsCommandList* pCmd = pRHIDevice->GetCommandList();
 
-	//	mViewFamily.ClearViews();
-	//	pWorld->CopyViewFamilyTo(mViewFamily);
 		const std::vector<FSceneView>& Views = mViewFamily.GetViews();
 		if (Views.empty())
 		{
@@ -260,7 +256,7 @@ namespace ML
 
 	void CRenderer::_GatherAndSortLights(CScene& Scene, const FSceneView& View)
 	{
-		Scene.GatherLights(mSortedLights.SortedLights);
+		Scene.GatherLightsForView(View, mSortedLights.SortedLights);
 		std::sort(mSortedLights.SortedLights.begin(), mSortedLights.SortedLights.end(),
 			[](const CLightSceneInfo* A, const CLightSceneInfo* B)
 			{
@@ -283,10 +279,7 @@ namespace ML
 		for (size_t i = 0; i < NumCandidates; ++i)
 		{
 			const CLightSceneInfo* Info = mSortedLights.SortedLights[i];
-			if (Info && Info->Proxy && Info->Proxy->IsVisible())
-			{
-				Info->Proxy->PackGPULight(FrameLights.Lights[NumLights++]);
-			}
+			Info->Proxy->PackGPULight(FrameLights.Lights[NumLights++]);
 		}
 		FrameLights.NumLightsPad.x = (float)NumLights;
 

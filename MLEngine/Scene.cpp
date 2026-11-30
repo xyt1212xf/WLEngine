@@ -554,10 +554,41 @@ namespace ML
 		}
 	}
 
-	void CScene::GatherLights(std::vector<CLightSceneInfo*>& OutLights) const
+	void CScene::GatherLightsForView(const FSceneView& View, std::vector<CLightSceneInfo*>& OutLights) const
 	{
 		std::lock_guard<std::mutex> Lock(LightsArrayCritical);
-		OutLights.assign(LightsArray.begin(), LightsArray.end());
+
+		const FConvexVolume Frustum = FConvexVolume::FromViewProj(View.ViewMatrices.ViewProjMatrix);
+		const Vec3F& Eye = View.ViewMatrices.ViewOrigin;
+
+		OutLights.clear();
+		OutLights.reserve(LightsArray.size());   // 少一次扩容
+
+		for (CLightSceneInfo* Info : LightsArray)
+		{
+			if (nullptr == Info || nullptr == Info->Proxy || !Info->Proxy->IsVisible())
+			{
+				continue;   // 可见性在此过滤，保证后续 Min 截断只作用于有效候选
+			}
+			Vec3F Center;
+			float Radius = 0.0f;
+			if (Info->Proxy->GetBoundingSphere(Center, Radius))
+			{
+				// 距离剔除（与 CollectVisibleMeshes 的图元剔除同式）
+				const Vec3F D = Center - Eye;
+				const float Reach = View.FarZ + Radius;
+				if (D.x * D.x + D.y * D.y + D.z * D.z > Reach * Reach)
+				{
+					continue;
+				}
+				// 视锥剔除（UE: ViewFrustum.IntersectSphere）
+				if (!Frustum.IntersectSphere(Center, Radius))
+				{
+					continue;
+				}
+			}
+			OutLights.push_back(Info);
+		}
 	}
 
 	CSkyLightSceneProxy* CScene::GetSkyLight() const
