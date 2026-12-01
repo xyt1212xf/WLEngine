@@ -16,7 +16,7 @@ namespace ML
 	// open-ended without an ever-growing enum.
 	struct FRootSignatureDesc
 	{
-		static constexpr UINT MaxStaticSamplers = 4;
+		static constexpr UINT MaxStaticSamplers = 6;
 		static constexpr UINT MaxDynamicSamplers = 4;
 		static constexpr UINT DynamicSamplerBaseRegister = MaxStaticSamplers;
 

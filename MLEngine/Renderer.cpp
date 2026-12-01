@@ -94,9 +94,14 @@ namespace ML
 		//mLightConstantsCB->UpdateData(&FrameLights, sizeof(FLightFrameConstants));
 
 		//const D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress = LightCB.GpuVA;
+		const std::vector<FSceneView>& Views = mViewFamily.GetViews();
+		if (Views.empty())
+		{
+			return;
+		}
+
 
 		CRHIDevice* pRHIDevice = mpGraphicPlug->GetDevice();
-
 		CDynamicConstantRing::FAllocation LightCB = mFrameConstants->Alloc(
 			sizeof(FLightFrameConstants), pRHIDevice->GetPendingFrameFenceValue());
 		if (LightCB.CpuPtr)
@@ -107,24 +112,12 @@ namespace ML
 		{
 			return;
 		}
-		const D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress = LightCB.GpuVA;
-		const std::vector<FSceneView>& Views = mViewFamily.GetViews();
-		if (Views.empty())
-		{
-			return;
-		}
-		// 单视图 bring-up（UE: 每个视图独立跑一遍 InitViews → pass 链；
-		// 多视图后这里改成 for each view，那时 CollectVisibleMeshes /
-		// GatherAndSortLights 的 per-view 化正好接上）。
+	
 		const FSceneView& SceneView = Views[0];
 		const FViewMatrices& ViewMatrices = SceneView.ViewMatrices;
-	//	const Vec3F& Eye = ViewMatrices.ViewOrigin;   // 透明排序基准点不再是硬编码原点
-
-		// Draw mode: a view-family-level override (UE: FSceneViewFamily::EngineShowFlags).
-		// Folded into the material's PSO cache key so wireframe and solid get distinct PSOs.
-
 		const bool bWireframe = mViewFamily.IsWireframe();
 		ID3D12GraphicsCommandList* pCmd = pRHIDevice->GetCommandList();
+		const D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress = LightCB.GpuVA;
 		// Opaque first (writes depth), then translucent (sorted, no depth write).
 		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mSkyBatches, bWireframe, LightCBAddress, EMeshPass::SkyPass);
 		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mOpaqueBatches, bWireframe, LightCBAddress, EMeshPass::BasePass);
@@ -225,6 +218,10 @@ namespace ML
 			{
 				continue;
 			}
+			const D3D12_INDEX_BUFFER_VIEW& IndexBufferView = Batch.LOD->IndexBuffer->GetIndexBufferView();
+			// Geometry.
+			pCmd->IASetVertexBuffers(0, (UINT)VBViews.size(), VBViews.data());
+			pCmd->IASetIndexBuffer(&IndexBufferView);
 
 			// Switch PSO / RootSignature (only when the material changes).
 			if (PSO != mCurrentPSO)
@@ -251,17 +248,12 @@ namespace ML
 				ID3D12DescriptorHeap* Heaps[2] =
 				{
 					pRHIDevice->GetSrvHeap(),
-					pRHIDevice->GetSamplerHeap()
+				//	pRHIDevice->GetSamplerHeap()
 				};
-				pCmd->SetDescriptorHeaps(2, Heaps);
+				pCmd->SetDescriptorHeaps(1, Heaps);
 				pCmd->SetGraphicsRootDescriptorTable(3, Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetSRVGPUHandle());
-				pCmd->SetGraphicsRootDescriptorTable(4, pRHIDevice->GetSamplerGPUHandle(0)); // 槽0 = s4
+				//pCmd->SetGraphicsRootDescriptorTable(4, pRHIDevice->GetSamplerGPUHandle(0)); // 槽0 = s4
 			}
-
-			// Geometry.
-			pCmd->IASetVertexBuffers(0, (UINT)VBViews.size(), VBViews.data());
-			const D3D12_INDEX_BUFFER_VIEW& IndexBufferView = Batch.LOD->IndexBuffer->GetIndexBufferView();
-			pCmd->IASetIndexBuffer(&IndexBufferView);
 			pCmd->DrawIndexedInstanced(Batch.Element.NumIndices, 1, Batch.Element.FirstIndex, Batch.Element.BaseVertex, 0);
 		}
 	}

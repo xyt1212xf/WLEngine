@@ -20,6 +20,12 @@ namespace ML
 			SafeDelete(SourceModels[i]);
 		}
 		SourceModels.clear();
+
+		for (int32 i = 0; i < RenderData.size(); ++i)
+		{
+			SafeDelete(RenderData[i]);
+		}
+		RenderData.clear();
 	}
 
 	int32 CStaticMesh::AddSourceModel()

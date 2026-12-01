@@ -200,7 +200,8 @@ namespace ML
 		RootSigDesc.LightingCount = 16;   // 灯光常量块 b2 (root CBV), >0 即启用
 
 		RootSigDesc.SRVDescriptorCount     = bUsesBaseColorTexture ? 1u : 0u;
-		RootSigDesc.SamplerDescriptorCount = bUsesBaseColorTexture ? FRootSignatureDesc::MaxDynamicSamplers : 0u;
+		//RootSigDesc.SamplerDescriptorCount = bUsesBaseColorTexture ? FRootSignatureDesc::MaxDynamicSamplers : 0u;
+		RootSigDesc.SamplerDescriptorCount = 0;
 
 
 		auto FillStaticSampler = [&](UINT Slot, D3D12_FILTER Filter,
@@ -217,13 +218,18 @@ namespace ML
 				S.ShaderRegister = ShaderReg;
 				S.RegisterSpace = 0;
 				S.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+				S.BorderColor = (Slot == 6) ? D3D12_STATIC_BORDER_COLOR_OPAQUE_WHITE
+					: D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
 			};
 		// s0 必须与 HLSL 的 register(s0) 对应(基色/基纹理采样 = linear wrap)
 		FillStaticSampler(0, D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_WRAP, 0);
 		FillStaticSampler(1, D3D12_FILTER_MIN_MAG_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_CLAMP, 1);
 		FillStaticSampler(2, D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_CLAMP, 2);
 		FillStaticSampler(3, D3D12_FILTER_ANISOTROPIC, D3D12_TEXTURE_ADDRESS_MODE_WRAP, 3);
-		RootSigDesc.StaticSamplerCount = 4;
+		FillStaticSampler(4, D3D12_FILTER_ANISOTROPIC, D3D12_TEXTURE_ADDRESS_MODE_CLAMP, 4);
+		FillStaticSampler(5, D3D12_FILTER_MIN_MAG_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_WRAP, 5);
+
+		RootSigDesc.StaticSamplerCount = FRootSignatureDesc::MaxStaticSamplers;
 
 		// Create the PSO. This is where a material creates GPU resources.
 		CPipelineState* PSO = new CPipelineState();

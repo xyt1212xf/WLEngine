@@ -20,7 +20,7 @@ namespace ML
 			D3D12_ROOT_PARAMETER Params[5] = {};
 			D3D12_DESCRIPTOR_RANGE SRVRange = {};
 			D3D12_DESCRIPTOR_RANGE SamplerRange = {};
-			UINT NumParams = 0;
+			UINT32 NumParams = 0;
 
 			// [0] MVP (or other) as 32-bit root constants bound to b0 (all shader stages).
 			if (Desc.RootConstantCount > 0)
@@ -71,7 +71,7 @@ namespace ML
 				// [2] One sampler descriptor table covering s0..s(N-1), pixel-visible.
 				SamplerRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
 				SamplerRange.NumDescriptors = Desc.SamplerDescriptorCount;
-				SamplerRange.BaseShaderRegister = FRootSignatureDesc::DynamicSamplerBaseRegister;  // s4
+				SamplerRange.BaseShaderRegister = FRootSignatureDesc::DynamicSamplerBaseRegister;  // s7
 				SamplerRange.RegisterSpace = 0;
 				SamplerRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
