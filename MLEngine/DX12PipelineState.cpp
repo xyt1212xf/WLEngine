@@ -15,7 +15,7 @@ namespace ML
 		// embeds a root signature.
 	namespace
 	{
-		ID3D12RootSignature* BuildRootSignature(ID3D12Device* pDevice, const FRootSignatureDesc& Desc)
+		ID3D12RootSignature* BuildRootSignature(ID3D12Device* pDevice, const FRootSignatureDesc& Desc, FRootSignatureSlots& OutSlots)
 		{
 			D3D12_ROOT_PARAMETER Params[5] = {};
 			D3D12_DESCRIPTOR_RANGE SRVRange = {};
@@ -25,6 +25,7 @@ namespace ML
 			// [0] MVP (or other) as 32-bit root constants bound to b0 (all shader stages).
 			if (Desc.RootConstantCount > 0)
 			{
+				OutSlots.MVP = NumParams;  
 				D3D12_ROOT_PARAMETER& MVPParam = Params[NumParams++];
 				MVPParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
 				MVPParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
@@ -34,6 +35,7 @@ namespace ML
 			}
 			if (Desc.WorldConstantCount > 0)
 			{
+				OutSlots.World = NumParams; 
 				D3D12_ROOT_PARAMETER& WorldParam = Params[NumParams++];
 				WorldParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
 				WorldParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
@@ -43,6 +45,7 @@ namespace ML
 			}
 			if (Desc.LightingCount > 0)
 			{
+				OutSlots.LightCB = NumParams;  
 				D3D12_ROOT_PARAMETER& LightParam = Params[NumParams++];
 				LightParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
 				LightParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
@@ -53,6 +56,7 @@ namespace ML
 			{
 				// [1] One SRV descriptor table covering t0..t(N-1), pixel-visible. N contiguous
 				// SRVs let the shader bind Texture2D gTex[N] : register(t0) (or register(t0..t7)).
+				OutSlots.SRVTable = NumParams;  
 				SRVRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
 				SRVRange.NumDescriptors = Desc.SRVDescriptorCount;
 				SRVRange.BaseShaderRegister = 0;  // t0
@@ -68,6 +72,7 @@ namespace ML
 
 			if (Desc.SamplerDescriptorCount > 0)
 			{
+				OutSlots.SamplerTable = NumParams;		
 				// [2] One sampler descriptor table covering s0..s(N-1), pixel-visible.
 				SamplerRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
 				SamplerRange.NumDescriptors = Desc.SamplerDescriptorCount;
@@ -201,7 +206,7 @@ namespace ML
 		return Key;
 	}
 
-	ID3D12RootSignature* FRootSignatureCache::GetOrCreate(ID3D12Device* pDevice, const FRootSignatureDesc& Desc)
+	const FRootSignatureCache::FCachedRootSignature& FRootSignatureCache::GetOrCreate(ID3D12Device* pDevice, const FRootSignatureDesc& Desc)
 	{
 		const uint64 Key = Hash(Desc);
 		{
@@ -213,32 +218,34 @@ namespace ML
 			}
 		}
 		// Build outside the lock: serializing a root signature only touches the device.
-		ID3D12RootSignature* pRootSig = BuildRootSignature(pDevice, Desc);
-		if (nullptr == pRootSig)
+		FCachedRootSignature Entry;
+		Entry.pSignature = BuildRootSignature(pDevice, Desc, Entry.Slots);
+		if (nullptr == Entry.pSignature)
 		{
-			return nullptr;
+			static const FCachedRootSignature Empty;   // 失败哨兵
+			return Empty;
 		}
 		std::lock_guard<std::mutex> Lock(mLock);
 		// Another thread may have built the same descriptor while we were outside the lock.
-		auto Emplaced = mCache.emplace(Key, pRootSig);
+		auto Emplaced = mCache.emplace(Key, Entry);
 		if (!Emplaced.second)
 		{
-			SafeRelease(pRootSig);  // lost the race; keep the winner's copy
+			Entry.pSignature->Release();               // lost the race; keep the winner's copy
 			return Emplaced.first->second;
 		}
-		return pRootSig;
+		return Emplaced.first->second;
 	}
 
 	void FRootSignatureCache::ReleaseAll()
 	{
-		std::unordered_map<uint64, ID3D12RootSignature*>	TempCache;
+		std::unordered_map<uint64, FCachedRootSignature>	TempCache;
 		{
 			std::lock_guard<std::mutex> Lock(mLock);
 			std::swap(TempCache, mCache);
 		}
 		for (auto& Pair : TempCache)
 		{
-			SafeRelease(Pair.second);
+			SafeRelease((Pair.second).pSignature);
 		}
 	}
 
@@ -261,13 +268,11 @@ namespace ML
 		}
 
 		// Root signature comes from the cache, keyed by its binding-layout descriptor.
-		mpRootSignature = FRootSignatureCache::Get().GetOrCreate(pDevice, RootSigDesc);
-		assert(nullptr != mpRootSignature && "PSO has no root signature");
-		if (nullptr == mpRootSignature)
-		{
-			return false;
-		}
+		const FRootSignatureCache::FCachedRootSignature& Cached = FRootSignatureCache::Get().GetOrCreate(pDevice, RootSigDesc);
 
+		mpRootSignature = Cached.pSignature;
+		mRootSlots = Cached.Slots;
+		assert(nullptr != mpRootSignature && "PSO has no root signature");
 		HRESULT hr;
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC PSODesc = {};
 

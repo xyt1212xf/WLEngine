@@ -54,7 +54,21 @@ namespace ML
 			return true;
 		}
 	};
+	struct FRootSignatureSlots
+	{
+		static constexpr UINT32 Invalid = 0xFFFFFFFFu;
 
+		UINT32 MVP = Invalid;   // b0 root constants
+		UINT32 World = Invalid;   // b1 root constants
+		UINT32 LightCB = Invalid;   // b2 root CBV（ring slice VA）
+		UINT32 SRVTable = Invalid;   // t0..t(N-1) 表
+		UINT32 SamplerTable = Invalid;   // s4..s(N-1) 表（静态采样器占 s0~s3）
+
+		bool HasWorld()    const { return Invalid != World; }
+		bool HasLightCB()  const { return Invalid != LightCB; }
+		bool HasSRVTable() const { return Invalid != SRVTable; }
+		bool HasSampler()  const { return Invalid != SamplerTable; }
+	};
 	// UE: FRootSignatureCache / FD3D12RootSignatureManager. Maps a descriptor to a
 	// compiled ID3D12RootSignature so identical binding layouts share ONE root
 	// signature instead of recompiling/duplicating it per PSO.
@@ -62,9 +76,13 @@ namespace ML
 	{
 	public:
 		static FRootSignatureCache& Get();
-
+		struct FCachedRootSignature
+		{
+			ID3D12RootSignature* pSignature = nullptr;
+			FRootSignatureSlots		Slots;
+		};
 		// Returns a root signature matching Desc, creating + caching it on first use.
-		ID3D12RootSignature* GetOrCreate(ID3D12Device* pDevice, const FRootSignatureDesc& Desc);
+		const FCachedRootSignature& GetOrCreate(ID3D12Device* pDevice, const FRootSignatureDesc& Desc);
 
 		// Releases every cached root signature. Call on device teardown.
 		void ReleaseAll();
@@ -72,7 +90,7 @@ namespace ML
 	private:
 		uint64 Hash(const FRootSignatureDesc& Desc) const;
 
-		std::unordered_map<uint64, ID3D12RootSignature*>	mCache;
+		std::unordered_map<uint64, FCachedRootSignature>	mCache;
 		std::mutex											mLock;
 	};
 
@@ -108,11 +126,13 @@ namespace ML
 		ID3D12RootSignature* GetRootSignature() const { return mpRootSignature; }
 		ID3D12PipelineState* GetPipelineState() const { return mpPipelineState; }
 		bool IsValid() const { return mpPipelineState != nullptr; }
+		const FRootSignatureSlots& GetRootSlots() const { return mRootSlots; }
 
 	private:
 		// Owned by FRootSignatureCache, not by this PSO (a root signature is shared
 		// across every PSO with the same binding layout). Release() must NOT free it.
 		ID3D12RootSignature*	mpRootSignature	= nullptr;
 		ID3D12PipelineState*	mpPipelineState	= nullptr;
+		FRootSignatureSlots		mRootSlots;
 	};
 }

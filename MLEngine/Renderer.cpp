@@ -236,23 +236,25 @@ namespace ML
 				mCurrentRS = RS;
 				pCmd->SetGraphicsRootSignature(mCurrentRS);
 			}
-			// Compute MVP and bind it to root constant slot 0 (16 floats).
-			// Row-vector: clip = pos * (World * View * Proj).
+			const FRootSignatureSlots& Slots = PSO->GetRootSlots();
 			FMatrix44 MVP = Batch.WorldMatrix * ViewMatrices.ViewProjMatrix;
-			pCmd->SetGraphicsRoot32BitConstants(0, 16, &MVP, 0);
-			pCmd->SetGraphicsRoot32BitConstants(1, 16, &Batch.WorldMatrix, 0);
-			pCmd->SetGraphicsRootConstantBufferView(2, LightCBAddress);
-
-			if (Batch.Material->HasBaseColorTexture())
+			pCmd->SetGraphicsRoot32BitConstants(Slots.MVP, 16, &MVP, 0);
+			if (Slots.HasWorld())
 			{
-				ID3D12DescriptorHeap* Heaps[2] =
-				{
-					pRHIDevice->GetSrvHeap(),
-				//	pRHIDevice->GetSamplerHeap()
-				};
+				pCmd->SetGraphicsRoot32BitConstants(Slots.World, 16, &Batch.WorldMatrix, 0);
+			}
+			if (Slots.HasLightCB())
+			{
+				pCmd->SetGraphicsRootConstantBufferView(Slots.LightCB, LightCBAddress);
+			}
+
+			if (Slots.HasSRVTable() && Batch.Material->HasBaseColorTexture())
+			{
+				// 采样全走静态采样器（s0~s7 固化在根签名里），描述符堆只挂 SRV
+				ID3D12DescriptorHeap* Heaps[1] = { pRHIDevice->GetSrvHeap() };
 				pCmd->SetDescriptorHeaps(1, Heaps);
-				pCmd->SetGraphicsRootDescriptorTable(3, Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetSRVGPUHandle());
-				//pCmd->SetGraphicsRootDescriptorTable(4, pRHIDevice->GetSamplerGPUHandle(0)); // 槽0 = s4
+				pCmd->SetGraphicsRootDescriptorTable(Slots.SRVTable,
+					Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetSRVGPUHandle());
 			}
 			pCmd->DrawIndexedInstanced(Batch.Element.NumIndices, 1, Batch.Element.FirstIndex, Batch.Element.BaseVertex, 0);
 		}
