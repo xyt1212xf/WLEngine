@@ -119,8 +119,8 @@ namespace ML
 		ID3D12GraphicsCommandList* pCmd = pRHIDevice->GetCommandList();
 		const D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress = LightCB.GpuVA;
 		// Opaque first (writes depth), then translucent (sorted, no depth write).
-		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mSkyBatches, bWireframe, LightCBAddress, EMeshPass::SkyPass);
 		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mOpaqueBatches, bWireframe, LightCBAddress, EMeshPass::BasePass);
+		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mSkyBatches, bWireframe, LightCBAddress, EMeshPass::SkyPass);
 		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mTranslucentBatches, bWireframe, LightCBAddress, EMeshPass::Translucent);
 	}
 
@@ -251,8 +251,8 @@ namespace ML
 			if (Slots.HasSRVTable() && Batch.Material->HasBaseColorTexture())
 			{
 				// 采样全走静态采样器（s0~s7 固化在根签名里），描述符堆只挂 SRV
-				ID3D12DescriptorHeap* Heaps[1] = { pRHIDevice->GetSrvHeap() };
-				pCmd->SetDescriptorHeaps(1, Heaps);
+				ID3D12DescriptorHeap* Heaps[] = { pRHIDevice->GetSrvHeap() };
+				pCmd->SetDescriptorHeaps(_countof(Heaps), Heaps);
 				pCmd->SetGraphicsRootDescriptorTable(Slots.SRVTable,
 					Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetSRVGPUHandle());
 			}

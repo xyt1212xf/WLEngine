@@ -473,10 +473,10 @@ namespace ML
 		};
 		const FSamplerPreset Presets[FRootSignatureDesc::MaxDynamicSamplers] =
 		{
-			{ D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_WRAP  }, // 槽0 → s4
-			{ D3D12_FILTER_MIN_MAG_MIP_POINT,  D3D12_TEXTURE_ADDRESS_MODE_CLAMP }, // 槽1 → s5
-			{ D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_CLAMP }, // 槽2 → s6
-			{ D3D12_FILTER_ANISOTROPIC,        D3D12_TEXTURE_ADDRESS_MODE_WRAP  }, // 槽3 → s7
+			{ D3D12_FILTER_MIN_MAG_MIP_POINT,  D3D12_TEXTURE_ADDRESS_MODE_MIRROR },		// 槽0 → s6
+			{ D3D12_FILTER_MIN_MAG_MIP_POINT,  D3D12_TEXTURE_ADDRESS_MODE_BORDER  },	// 槽1 → s7
+			{ D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_MIRROR  },	// 槽2 → s8
+			{ D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_BORDER },		// 槽3 → s9
 		};
 
 		for (UINT32 i = 0; i < FRootSignatureDesc::MaxDynamicSamplers; ++i)
@@ -532,6 +532,55 @@ namespace ML
 		{
 			mFreeSRVSlots.push_back(Slot);
 		}
+	}
+
+	bool CDX12RHIDevice::AllocSRVContiguous(UINT32 Count, UINT32& OutBaseSlot)
+	{
+		OutBaseSlot = InvalidSRVSlot;
+		// Count 上限即整个堆：既挡住无意义请求，也挡住下面加法在 UINT32 上的回绕。
+		if (0 == Count || Count > MaxSRVDescriptors || nullptr == mSrvHeap)
+		{
+			return false;
+		}
+		std::lock_guard<std::mutex> Lock(mSRVMutex);
+		// 只从线性区切：空闲链回收的槽是散的，保证不了连续。
+		// 线性区不够时直接失败，即使空闲链还有散槽——块分配器的已知代价。
+		if (mNextSRVSlot + Count > MaxSRVDescriptors)
+		{
+			return false;
+		}
+		OutBaseSlot = mNextSRVSlot;
+		mNextSRVSlot += Count;
+		return true;
+	}
+
+	void CDX12RHIDevice::FreeSRVContiguous(UINT32 BaseSlot, UINT32 Count)
+	{
+		if (InvalidSRVSlot == BaseSlot || 0 == Count)
+		{
+			return;
+		}
+		std::lock_guard<std::mutex> Lock(mSRVMutex);
+		// 逐槽归还：这些槽以后能被 1 槽 AllocSRV 复用，但不会再被块复用
+		// （块只从线性区切）。碎片化了再上按尺寸分桶（UE: block allocator）。
+		for (UINT32 i = 0; i < Count; ++i)
+		{
+			const UINT32 Slot = BaseSlot + i;
+			if (Slot < MaxSRVDescriptors)
+			{
+				mFreeSRVSlots.push_back(Slot);
+			}
+		}
+	}
+
+	void CDX12RHIDevice::WriteSRV(ID3D12Resource* InResource, const D3D12_SHADER_RESOURCE_VIEW_DESC& Desc, UINT32 Slot)
+	{
+		if (nullptr == InResource || nullptr == mSrvHeap || Slot >= MaxSRVDescriptors)
+		{
+			return;
+		}
+		std::lock_guard<std::mutex> Lock(mSRVMutex);
+		mpDevice->CreateShaderResourceView(InResource, &Desc, GetSRVCPUHandle(Slot));
 	}
 
 	D3D12_CPU_DESCRIPTOR_HANDLE CDX12RHIDevice::GetSRVCPUHandle(UINT32 Slot) const

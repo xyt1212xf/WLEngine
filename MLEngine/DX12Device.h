@@ -19,7 +19,7 @@ namespace ML
 		// resident at once. UE counterpart: the online descriptor allocator's
 		// descriptor blocks - unbounded there, fixed here until we need the
 		// same rolling/frame-descriptor machinery.
-		static constexpr UINT32 MaxSRVDescriptors = 512;
+		static constexpr UINT32 MaxSRVDescriptors = 1024;
 
 		CDX12RHIDevice();
 		virtual ~CDX12RHIDevice();
@@ -30,7 +30,6 @@ namespace ML
 		void ExecuteUploadAndWait(ID3D12GraphicsCommandList* UploadList);
 		bool initDevice(HWND hWnd);
 
-	public:
 		// -------------------------------------------------------------------
 		// Shader-visible descriptors.
 		//
@@ -46,6 +45,11 @@ namespace ML
 		// upload textures from a worker thread while the renderer draws.
 		bool AllocSRV(ID3D12Resource* InResource, const D3D12_SHADER_RESOURCE_VIEW_DESC& Desc, UINT32& OutSlot);
 		void FreeSRV(UINT32 Slot);
+
+		static constexpr UINT32 InvalidSRVSlot = 0xFFFFFFFFu;
+		bool AllocSRVContiguous(UINT32 Count, UINT32& OutBaseSlot);
+		void FreeSRVContiguous(UINT32 BaseSlot, UINT32 Count);
+		void WriteSRV(ID3D12Resource* InResource, const D3D12_SHADER_RESOURCE_VIEW_DESC& Desc, UINT32 Slot);
 
 		D3D12_CPU_DESCRIPTOR_HANDLE GetSRVCPUHandle(UINT32 Slot) const;
 		D3D12_GPU_DESCRIPTOR_HANDLE GetSRVGPUHandle(UINT32 Slot) const;

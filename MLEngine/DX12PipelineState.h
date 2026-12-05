@@ -62,7 +62,7 @@ namespace ML
 		UINT32 World = Invalid;   // b1 root constants
 		UINT32 LightCB = Invalid;   // b2 root CBV（ring slice VA）
 		UINT32 SRVTable = Invalid;   // t0..t(N-1) 表
-		UINT32 SamplerTable = Invalid;   // s4..s(N-1) 表（静态采样器占 s0~s3）
+		UINT32 SamplerTable = Invalid;   // s6..s(N-1) 表（静态采样器占 s0~s5）
 
 		bool HasWorld()    const { return Invalid != World; }
 		bool HasLightCB()  const { return Invalid != LightCB; }

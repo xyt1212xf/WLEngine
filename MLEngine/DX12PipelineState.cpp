@@ -73,10 +73,10 @@ namespace ML
 			if (Desc.SamplerDescriptorCount > 0)
 			{
 				OutSlots.SamplerTable = NumParams;		
-				// [2] One sampler descriptor table covering s0..s(N-1), pixel-visible.
+				// [2] One sampler descriptor table covering s6..s(5+N), pixel-visible.
 				SamplerRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
 				SamplerRange.NumDescriptors = Desc.SamplerDescriptorCount;
-				SamplerRange.BaseShaderRegister = FRootSignatureDesc::DynamicSamplerBaseRegister;  // s7
+				SamplerRange.BaseShaderRegister = FRootSignatureDesc::DynamicSamplerBaseRegister;  // s6（= MaxStaticSamplers，避开静态 s0..s5）
 				SamplerRange.RegisterSpace = 0;
 				SamplerRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
@@ -289,11 +289,17 @@ namespace ML
 		PSODesc.RasterizerState.FrontCounterClockwise	= TRUE;
 		PSODesc.RasterizerState.DepthClipEnable			= TRUE;
 
-		PSODesc.DepthStencilState.DepthEnable		= (EMeshPass::SkyPass == InPass) ? FALSE : TRUE;
+		PSODesc.DepthStencilState.DepthEnable		= TRUE;
 		PSODesc.DepthStencilState.DepthFunc			= D3D12_COMPARISON_FUNC_LESS;
 		// Blend factors + depth-write mask come from the material's BlendMode
 		// (UE: UMaterial::BlendMode -> FBlendState / FDepthStencilState).
 		ApplyBlendMode(PSODesc.BlendState, PSODesc.DepthStencilState, InBlendMode);
+
+		if (EMeshPass::SkyPass == InPass)
+		{
+			PSODesc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+			PSODesc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+		}
 
 		PSODesc.SampleMask				= UINT_MAX;
 		PSODesc.PrimitiveTopologyType	= D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
@@ -301,7 +307,6 @@ namespace ML
 		PSODesc.RTVFormats[0]			= DXGI_FORMAT_R8G8B8A8_UNORM;
 		PSODesc.DSVFormat				= DepthFormat;
 		PSODesc.SampleDesc.Count		= 1;
-
 		hr = pDevice->CreateGraphicsPipelineState(&PSODesc, IID_PPV_ARGS(&mpPipelineState));
 		return SUCCEEDED(hr);
 	}
