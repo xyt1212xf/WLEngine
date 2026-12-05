@@ -4,8 +4,30 @@
 #include "Material.h"
 #include "MaterialMgr.h"
 #include "MLEngine.h"
+#include "DeferredDestroyQueue.h"
+#include "GraphicPlug.h"
+
 namespace ML
 {
+	static void DeferDestroyLODs(std::vector<CStaticMeshLODResources*>&& InLODs)
+	{
+		if (InLODs.empty())
+		{
+			return;
+		}
+		CGraphicPlug* pPlug = GEngine ? GEngine->GetPlugs<CGraphicPlug>() : nullptr;
+		CRHIDevice* Device = pPlug ? pPlug->GetDevice() : nullptr;
+		const uint64 Fence = Device ? Device->GetPendingFrameFenceValue() + 1 : 0;
+		CFenceDeferredDestroyQueue::Get().Enqueue(
+			[LODs = std::move(InLODs)]() mutable
+			{
+				for (CStaticMeshLODResources* LOD : LODs)
+				{
+					SafeDelete(LOD);   // 析构里释放 VB/IB，GPU 读完后才真正还显存
+				}
+			}, Fence);
+	}
+
 	CStaticMesh::CStaticMesh()
 	{
 		// UE: no type tag - the class IS the type (UClass*). See
@@ -20,11 +42,7 @@ namespace ML
 			SafeDelete(SourceModels[i]);
 		}
 		SourceModels.clear();
-
-		for (int32 i = 0; i < RenderData.size(); ++i)
-		{
-			SafeDelete(RenderData[i]);
-		}
+		DeferDestroyLODs(std::move(RenderData)); 
 		RenderData.clear();
 	}
 
@@ -46,11 +64,9 @@ namespace ML
 
 	void CStaticMesh::Build()
 	{
-		for (int32 i = 0; i < RenderData.size(); ++i)
-		{
-			SafeDelete(RenderData[i]);
-		}
+		DeferDestroyLODs(std::move(RenderData));   // 旧 LOD 显存等 GPU 读完再释放
 		RenderData.clear();
+
 		for (int32 i = 0; i < SourceModels.size(); ++i)
 		{
 			CStaticMeshDescription* SrcModel = SourceModels[i];

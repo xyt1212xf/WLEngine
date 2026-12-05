@@ -1,7 +1,7 @@
 ================================================================================
  MLEngine 类结构分析文档（mini-UE 目标）
  生成时间: 2026-10-13（本次为 UE 合规纠偏版）
- 最后更新: 2026-10-25（P1-R: 注册多态化 + 加载状态原子量 + 资产身份字段族移除）
+ 最后更新: 2026-11-27（第九节: 渲染线程拆分审核问题清单 + UE5.6 对接路线）
  范围: 仅 MLEngine 工程（不含测试/工具工程）
  本版重点: 修复 2 处架构偏差，对齐 UE 设计纪律
            ① InputLayout 归还给 CVertexFactory (UE: FVertexFactory::GetVertexDeclaration)
@@ -695,4 +695,291 @@ AllocateSceneProxyId     ↔ FPrimitiveSceneId / 图元 id 分配               
           NonCopyable.h, NumericLimits.h, TSingle.h
  数学:    Vector.h, Matrix.h/cpp, Quaternion.h/cpp, MathLib.h/cpp, MathLibSSE.h/cpp
  其他:    Common.h, DefineType.h, Foundation.h/cpp, Export.h, json.hpp
+================================================================================
+
+================================================================================
+九、2026-11-27 渲染线程拆分审核 — 问题清单（记录待办，本次暂不修改）
+================================================================================
+
+【状态说明】本节固化 2026-11-27 对 CRenderer::_Draw / _DrawSort / _Flush 拆分、
+DX12Device 同步逻辑、灯光上传路径的审核结论。P0/P1 为必须修复项，P2 为优化/
+健壮性项。已修复项仅作存档，避免后续重复排查。行号以 2026-11-27 代码为准。
+
+--------------------------------------------------------------------------------
+9.1  P0：灯光常量缓冲 (mLightConstantsCB) 上传堆竞态 —— 【已修复 2026-11-30，方案升级为通用 ring】
+--------------------------------------------------------------------------------
+位置：
+  - Renderer.cpp:96   mLightConstantsCB->UpdateData(&FrameLights, sizeof(FLightFrameConstants))
+                      （已从 _DrawSort 移回 _Flush，位于 _Begin() 之后，此位置正确）
+  - Renderer.cpp:119  LightCBAddress = mLightConstantsCB->GetResource()->GetGPUVirtualAddress()
+                      （仍是资源基址，无帧偏移）
+  - DX12RHIbuffer.cpp:35-36  只做 256 字节对齐，没有乘 FrameCount
+  - DX12RHIbuffer.cpp:246-252 UpdateData 永远 memcpy 到同一个 MappedData
+  - DX12Device.h     没有 GetFrameIndex() 接口，Renderer 拿不到当前帧号
+
+现象：
+  UPLOAD 堆常驻映射，CPU 每帧覆盖同一地址。GPU 上一帧若仍在执行并通过 CBV
+  读该地址，会读到被改写的值 —— 灯光偶发撕裂/闪烁，帧率波动时更难复现。
+  注意：仅把 UpdateData 移回 _Flush() 不能解决此问题，那只是把写入时刻挪了
+  几十微秒，没有做隔离。之前的 _WaitCommandQueue() 等的是"即将复用的 frame
+  slot"（allocator/back buffer），并不保护这块全局共享的 CB。
+
+✔已修复(2026-11-30)：最终方案未走上面"固定 2 槽"四步，而是升级为对齐 UE
+  FD3D12FastConstantAllocator + UniformBuffer_SingleFrame 的通用动态 ring：
+
+  - DynamicConstantRing.h/cpp 新增 CDynamicConstantRing：一块 1MB UPLOAD 堆
+    + 常驻映射，按 256B 对齐切片向前推进（Desc.Format = DXGI_FORMAT_UNKNOWN，
+    buffer 无格式，解释方式由绑定视图决定）。Alloc 返回 {CpuPtr, GpuVA}，
+    环绕时等"最新一张票"（fence 单调 ⇒ 覆盖全部未决区间）后归零复用。
+    全程零 GPU 拷贝 / 零屏障 / 零上传命令。
+  - DX12Device.h/cpp：新增 GetPendingFrameFenceValue()（返回 mFenceValue，
+    即本帧 EndDraw 将 Signal 的票据）+ WaitForFrameFenceValue(Value)
+    （CPU 阻塞等待，复用 mFenceEvent，自动重置事件 ✓）。
+    _WaitCommandQueue() 已重构为调用同一等待原语（行为等价去重）。
+  - Renderer：mLightConstantsCB (CRHIBuffer) 整个废弃；改为成员
+    mFrameConstants (CDynamicConstantRing*)，析构 SafeDelete；
+    _Flush 里 Alloc(sizeof(FLightFrameConstants), 本帧票据) → memcpy 到
+    slice → 根签名槽2 绑 slice 的 GpuVA（CBV 只递地址不拷贝数据，
+    GPU 直接读 slice）。Alloc 失败时直接 return（防绑 VA=0）。
+  - 数据流：_DrawSort PackGPULight → FrameLights(纯 CPU 结构体) →
+    _Flush memcpy 进 ring slice（唯一一次拷贝）→ GPU 按地址读 slice。
+
+  语义对照：每帧切新 slice = UE UniformBuffer_SingleFrame；
+  fence 回收 = UE FastConstantAllocator 的读指针推进。
+  本 ring 是将来 GPUScene 化（9.6 阶段 C2）与 per-view 常量的地基；
+  扩容逻辑（分配不下时新建并迁移）暂未实现，按需补充。
+  遗留小项：FPendingRange::EndOffset 暂未使用（留给逐段精细回收）。
+
+--------------------------------------------------------------------------------
+9.2  P1：灯光路径没走命令队列（指针竞态）—— 【已修复 2026-11-30】
+--------------------------------------------------------------------------------
+位置：
+  - Scene.cpp:557-561  CScene::GatherLights() 在锁内 OutLights.assign(...) 拷贝
+                       的是指针列表
+  - Renderer.cpp:259+  _GatherAndSortLights / _SetupLightShaderParameters 在锁外
+                       解引用 Info->Proxy 并调用 PackGPULight
+
+现象：
+  锁只保护了列表结构，不保护指针指向的对象。锁释放后游戏线程 RemoveLight
+  可删除 Info/Proxy，渲染线程随后解引用已删除对象 -> UAF。
+
+修法：
+  灯和图元一样走 FRenderCommandQueue（注册/注销/参数更新都投递），或做延迟删除。
+
+  ✔已修复(2026-11-30)：入口收口为组件签名 —— AddLight(CLightComponent*) 内部
+    经组件虚工厂 CreateSceneProxy() 创建 proxy（UE 同构）；RemoveLight(CLightComponent*)
+    从 ~CLightComponent 触发，摘链（LightsLock 独占）后 Info/Proxy 改投
+    FRenderCommandQueue 延迟删，渲染线程帧首 Drain 时上一帧 Gather 已结束，
+    解引用安全。锁统一为 LightsLock（std::shared_mutex，UE: FScene::LightsLock）：
+    写（Add/Remove/SetSkyLight/DisableSkyLight）独占，读（GatherLightsForView/
+    GetSkyLight）共享；LightsArrayCritical 整把删除。World 两个构造函数注入
+    SetRenderCommandQueue。组件所有权仍在 Actor，场景绝不 delete 组件。
+    小项：RemoveLight 后若进程立即退出且 Drain 未执行，Info/Proxy 会泄漏
+    （仅关停路径，Release() 不兜底这条在飞队列）——接受。
+
+--------------------------------------------------------------------------------
+9.3  P2：proxy 持有的资产指针没有生命周期管理 —— 【未修复】
+--------------------------------------------------------------------------------
+位置：Scene.h:66-82  CPrimitiveSceneProxy 持 CMesh*/CMeshLODResources*/
+      CVertexStreamFactory*/CMaterial* 裸指针
+
+现象：
+  拆分后的流程：_DrawSort() 采样场景 -> _Begin() 阻塞等 fence ->
+  _Flush() 用采样结果绘制。等待期间游戏线程若销毁组件/关卡，
+  RemovePrimitive 命令要等到下一帧 _DrawSort() 的 Drain() 才执行，
+  而资产可能当场 free -> 这帧批次悬空。
+  拆分前 drain 与 draw 相邻，窗口很小；现在窗口可能扩大到一整帧。
+
+修法：约定"资产销毁前先等场景清空"，或上延迟删除队列。
+
+--------------------------------------------------------------------------------
+9.4  P2：其他小项 —— 【未修复】
+--------------------------------------------------------------------------------
+  a) _DrawBatches（Renderer.cpp 约 215-245 行）：LightCBV（槽2）和纹理槽3/4
+     每个 batch 都重设，可挪到 PSO/RS 切换分支，减少冗余状态切换。
+  b) Present(0,0)（DX12Device.cpp:385）：关了 vsync 且无背压，CPU 会空转跑满；
+     UE 默认 Present(1,0) 或按配置。
+  c) _Flush 注释残留（94-96、100-102、112 行）：
+     //_GatherAndSortLights... / //mViewFamily.ClearViews... /
+     //const Vec3F& Eye... —— 建议删掉，避免误读。
+  d) SetViewMode()（Renderer.h:47）直接写 mViewFamily；若从游戏线程调用
+     会和渲染线程读写竞争。目前工程无调用点，先记录。
+
+--------------------------------------------------------------------------------
+9.5  已修复项存档（2026-11-27，避免重复排查）
+--------------------------------------------------------------------------------
+  ✔ 早退脏批次：_DrawSort() 开头已统一 ClearViews() + clear 三个 batch 容器，
+    所有早退路径都不留旧数据。
+  ✔ 灯光拆分：_GatherAndSortLights / _SetupLightShaderParameters 已移到
+    _DrawSort()，且在 Views.empty() 与"批次全空"两个早退之前；
+    UpdateData 留在 _Flush()（等 9.1 的 ring buffer 落地）。
+  ✔ _Flush 里"GatherAndSortLights 在 Views.empty() 检查之前"的多余工作已消除。
+  ✔ fenceToWait > 0 已删：UINT64 的 GetCompletedValue() < 0 恒为 false，死代码。
+  ✔ mFence / mFenceValues 初始化：保持 CreateFence(0) + mFenceValue=1 +
+    mFenceValues(FrameCount,0)。曾讨论改 (1,2)，可行但非必须；
+    关键是"首个 Signal 票据 > fence 初始值"。
+  ✔ 单个 mCommandList 配多个 allocator 是正确的：
+    allocator 按帧分（GPU 执行完才能 Reset），command list 按录制线程分
+    （Reset 时重新绑定 allocator）。只有多线程同时录制才需要多个 list。
+  ✔ EndDraw 中的 mFence->Signal(11) + mCommandQueue->Wait(mFence,12)：
+    用户临时测试代码，不保留。语义 = CPU 立即写 fence，GPU 在队列里等值
+    才继续（与 CommandQueue::Signal + SetEventOnCompletion 方向相反）。
+    11 != 12 会永久卡死 GPU 队列；测试"放行"路径须两边同值。
+
+--------------------------------------------------------------------------------
+9.6  UE 5.6 对接路线（按依赖顺序）
+--------------------------------------------------------------------------------
+  当前状态：骨架已对齐 UE 分层 —— CScene/CPrimitiveSceneProxy/FRenderCommandQueue
+  （FScene/FPrimitiveSceneProxy/ENQUEUE_RENDER_COMMAND）、FSceneViewFamily/
+  FEngineShowFlags、FMeshDrawCommandSortKey 打包 uint64、视锥+距离剔除、
+  灯光 Proxy + GPU 打包、动态常量 ring（9.1 ✔）。
+
+  【目标声明】对齐 UE 5.6 的 Nanite + Lumen + VSM。三者依赖方向 =
+  Nanite → VSM → Lumen（UE 内部：VSM 页渲染主路径走 Nanite 光栅 PSO；
+  Lumen final gather 消费 VSM 的阴影/AO）。三者对底层的要求高度收敛：
+  GPUScene + 间接绘制 + 延迟渲染 + RDG 式 pass 图 —— 先铺地基，再上系统。
+
+  ── 阶段 A：正确性收尾（第九节剩余，先做） ───────────────────
+  A1. 灯走命令队列（9.2）：AddLight/RemoveLight/SetSkyLight/DisableSkyLight
+      全部投递 FRenderCommandQueue，LightsArrayCritical 整把锁删除
+      （代码已产出待落地）。对标：UE 灯注册本就走 ENQUEUE_RENDER_COMMAND
+  A2. 资产延迟删除队列（9.3）：挂在 FRenderCommandQueue::Drain 尾部，
+      proxy/资产销毁改投递。对标：FScene 的延迟销毁列表模式
+  A3. 9.4 小项：CBV 重设合并、vsync、注释残留、SetViewMode 线程
+
+  ── 阶段 B：RHI 抽象层 ──────────────────────────────────
+  FRHICommandList / IRHICommandContext：Renderer/DX12Device 的裸 D3D12
+  调用收敛为 RHISetGraphicsPipelineState / RHIDrawIndexedPrimitive /
+  RHIDrawIndexedIndirect / RHIDispatchCompute 等接口，暂在渲染线程同步
+  执行（暂不开 RHI 线程）。
+  对标 UE 5.6：RHI/Public/RHICommandList.h + RHICommandContext.h。
+  ★ 为什么先做：Nanite/Lumen/VSM 合计上百个 pass，没有 backend 无关层，
+    每个 pass 都会绑死 D3D12 细节，后面重构 = 重写。
+  附带：上传批处理（常驻 copy allocator/list + fence 延迟回收
+  UploadBuffer），替代每资源一次的 ExecuteUploadAndWait。
+  对标：FD3D12UploadBatch / transient resource allocator。
+  验收：Renderer.cpp 不再出现 ID3D12* 直调（DX12Device 除外）。
+
+  ── 阶段 C：MeshDrawCommand 缓存 + GPUScene + 间接绘制（合并做） ──
+  C1. FMeshDrawCommand 缓存：注册时 BuildMeshDrawCommands 一次，静态
+      网格缓存 PSO/绑定/参数，每帧只排序+提交
+      对标：FMeshPassProcessor / FMeshDrawCommand
+  C2. GPUScene：per-primitive 数据（World/PrevWorld/Bounds/材质id）进
+      StructuredBuffer，instance id 索引，替代 root constants
+      对标：FGPUScene（Renderer/Private/GPUScene.h）+
+      FPrimitiveUniformShaderParameters。9.1 的 ring 结构复用
+  C3. 间接绘制：Compute 写 indirect args → ExecuteIndirect
+      对标：FGPUScene instance culling + ExecuteIndirect 路径
+  验收：万级静态 mesh draw call 不线性涨；CPU 提交 instance 数
+  < 场景总数（GPU 剔除生效）。
+  ★ C 是 Nanite（cluster 剔除）、VSM（页剔除）、Lumen（场景遍历）
+    的共同闸门。
+
+  ── 阶段 D：延迟渲染 + RDG 雏形 ───────────────────────────
+  D1. GBuffer：Position/Normal/Albedo/Metallic 多 RT → Lighting pass
+      解算直接光 → 半透明 → 后处理
+      对标：FSceneTextures / FDeferredShadingSceneRenderer::Render /
+      FDeferredLightPS（默认 Deferred Shading 路径）
+  D2. RDG 式 pass 图（最小版提前做）：pass 声明输入输出 + 依赖推导 +
+      临时 RT 池化复用。对标：FRDGBuilder / FRDGTextureRef / AddPass
+      （RenderCore 模块 RDG）
+      ★ Lumen 的 30+ pass 没有它没法管理，晚做不如早做最小版
+  D3. 后处理链起步：ToneMapping / SSR / TAA
+      对标：SceneRenderer 的 PostProcessing 模块链式 pass
+  验收：Lit 视图下 GBuffer 各通道可视化正确（FEngineShowFlags
+  体系现成扩展）。
+
+  ── 阶段 E：传统阴影 → VSM ───────────────────────────────
+  E1. 传统过渡：方向光单张 shadow map → CSM 分级
+      对标：FProjectedShadowInfo
+  E2. VSM：虚拟页表（页表纹理 + mip 层级）→ 页分配/释放 → feedback
+      分析（页使用率回读）→ 页渲染（先传统光栅，Nanite 后切其 PSO）
+      → 页合并上采样
+      对标：FVirtualShadowMapArray / FVirtualShadowMapClipmap /
+      VirtualShadowMapCache（Shadow/VirtualShadowMaps 模块）；
+      全场景虚拟化，多光源页池共享
+  验收：平行光覆盖 500m 场景远距无锯齿；多光源页内存受控。
+  ★ VSM 先于 Nanite：依赖面窄（阴影=深度），且是 Lumen 前置。
+
+  ── 阶段 F：Nanite ─────────────────────────────────────
+  F1. 离线工具链（工作量大头）：网格 → 108 tri Cluster → 层级合并 →
+      像素误差度量 → swizzle 排布 → 运行时格式
+      对标：NaniteBuilder / FCluster / FClusterGroup（引擎侧
+      FMeshNaniteSettings + Nanite 运行时格式）
+  F2. 运行时：Cluster 剔除（Compute：误差度量 + 父群展开）→ 深度优先
+      光栅（保守光栅；软光栅回退路径）→ Visibility Buffer（三角 id +
+      深度）→ 延迟材质 pass 回填 GBuffer
+      对标：Nanite::CullRasterize / NaniteVisibility / 延迟材质
+      （NaniteMaterialHitProxy）；光栅走 SM6 wave intrinsics
+  验收：ShowFlags 新增 Nanite debug 视图；千万 tri 场景帧耗稳定。
+
+  ── 阶段 G：Lumen ──────────────────────────────────────
+  G1. HW RT 路线先行（现实）：DXR——BLAS/TLAS 管理 + ray tracing PSO
+      做一次弹射 + 探针缓存
+      对标：FRayTracingScene / FDeferredLightRT（HWRT 路线）
+  G2. DDGI 探针场 + 屏幕空间探针 → final gather
+      对标：FLumenIrradianceField（DDGI）/ LumenScreenProbeGather
+  G3. Software RT 路线（最后，回退路径）：距离场离线生成
+      （FMeshDistanceField / FDistanceFieldAsyncQueue）+ Card 表面
+      缓存（FCardRepresentationData / FLumenSceneData CardsAtlas）
+  验收：GI debug 视图可视化探针/缓存；间接光随灯光实时变化。
+
+  ── 硬件自检清单（CheckFeatureSupport，写进引擎自检） ──────────
+  SM6.x（wave intrinsics：Nanite 光栅 / VSM 页剔除的 group 路径）
+  DXR 1.1+（Lumen HW RT 路线）
+  显存 ≥ 8G（VSM 页池 + Lumen 表面缓存都吃显存）
+  低于要求自动走降级路径（传统阴影 / 软光栅 / 无 GI）。
+
+  ── 里程碑验收点汇总 ────────────────────────────────────
+  A 收尾：第九节全部关闭
+  B 收尾：Renderer 无裸 D3D12 调用
+  C 收尾：GPU 剔除生效 + 间接绘制跑通
+  D 收尾：GBuffer 通道可视化正确
+  E 收尾：VSM 大场景无锯齿
+  F 收尾：Nanite debug 视图 + 千万 tri 稳帧
+  G 收尾：间接光实时响应
+
+--------------------------------------------------------------------------------
+9.7  灯光筛选缺失：GatherLights 全量收集，未按视图剔除 —— 【已修复 2026-11-30】
+--------------------------------------------------------------------------------
+位置：
+  - Scene.cpp:557-561  CScene::GatherLights() 只做 OutLights.assign(全量)，
+                       无范围/视锥/可见性检测
+  - Renderer.cpp:280-289 _SetupLightShaderParameters 的截断
+                       NumCandidates = min(size, MaxSceneLights) 发生在
+                       IsVisible() 检查之前
+
+现象（两个独立缺陷）：
+  a) 无视图剔除：视锥外/远处的灯也进入候选，8 个灯槽（MaxSceneLights）
+     可能被画面外的灯占满。UE5.6 对标是 FScene::GatherLightsForView，
+     在 InitViews 阶段基于 FSceneView 的视锥 + 灯的 BoundingSphere 做剔除。
+  b) 截断顺序 bug：排序只按"方向光优先 + 亮度"，不看可见性。一盏很亮但
+     IsVisible()==false 的灯会排在前面、占掉候选名额、然后被跳过 ——
+     结果 NumLights < 8，而后面本来可见的灯被直接丢弃。
+
+数据已齐备：
+  - CLightSceneProxy 有 Position + Radius（LightSceneProxy.h:65-66），
+    构造时已从 WorldMatrix 算出
+  - FConvexVolume::IntersectSphere(Center, Radius) 现成（ConvexVolume.h:24-34）
+  - FSceneView 带 ViewMatrices 和 FarZ
+
+修法方向（UE5.6 对齐）：
+  1) CLightSceneProxy 加 GetBoundingSphere()；方向光无有限半径，返回 false
+     （全局光不剔除）
+  2) CScene 加 GatherLightsForView(const FSceneView&, OutLights)：
+     锁内拷贝 + 方向光无条件保留 + 点/聚光做 (视锥 + 距离) 剔除
+     并在这一步就过滤 IsVisible()
+  3) _GatherAndSortLights 改为接收 FSceneView，调 GatherLightsForView 后再排序
+  4) _SetupLightShaderParameters 去掉重复的 IsVisible 检查（已提前过滤），
+     保证 Min(..., MaxSceneLights) 只截在有效候选上
+  注意：_DrawSort 里灯光处理目前位于 CopyViewFamilyTo 之前，
+  改成按 View 筛选后必须把灯光处理移到取到 SceneView 之后。
+
+  ✔已修复(2026-11-30)：GatherLightsForView 已落地（Scene.h:140 / Scene.cpp:563）
+    —— 锁内拷贝 + IsVisible 提前过滤 + 方向光无条件保留 + 距离(FarZ+Radius)/
+    视锥剔除；CLightSceneProxy::GetBoundingSphere 已实现（方向光返回 false）；
+    _GatherAndSortLights 改收 FSceneView 并调 GatherLightsForView；
+    _DrawSort 灯光处理已移到取到 SceneView 之后。
+    _SetupLightShaderParameters 保留 IsVisible 双检（无害，与 UE
+    GatherLightsForView(bSkipVisibilityCheck=false) 语义一致）。
 ================================================================================

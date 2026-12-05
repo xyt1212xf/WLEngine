@@ -21,6 +21,7 @@
 #include "MeshDrawSortKey.h"
 #include "DynamicConstantRing.h"
 #include "DX12Device.h"
+#include "DeferredDestroyQueue.h"
 
 namespace ML
 {
@@ -72,6 +73,7 @@ namespace ML
 			_End();
 			//double costTime = time.getTimerSecond();
 		}
+		CFenceDeferredDestroyQueue::Get().FlushAndWait(GEngine->GetPlugs<CGraphicPlug>()->GetDevice());
 	}
 
 	bool CRenderer::_Begin()
@@ -102,6 +104,11 @@ namespace ML
 
 
 		CRHIDevice* pRHIDevice = mpGraphicPlug->GetDevice();
+		// 帧首：非阻塞回收 ring 已完成区间 + 执行到期销毁（UE: 每帧 fence 确认后）
+		const UINT64 CompletedFence = pRHIDevice->GetCompletedFrameFenceValue();
+		mFrameConstants->Recycle(CompletedFence);
+		CFenceDeferredDestroyQueue::Get().Flush(CompletedFence);
+
 		CDynamicConstantRing::FAllocation LightCB = mFrameConstants->Alloc(
 			sizeof(FLightFrameConstants), pRHIDevice->GetPendingFrameFenceValue());
 		if (LightCB.CpuPtr)

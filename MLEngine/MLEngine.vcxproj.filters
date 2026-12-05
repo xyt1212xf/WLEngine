@@ -372,6 +372,9 @@
     <ClCompile Include="DynamicConstantRing.cpp">
       <Filter>Core\Devices</Filter>
     </ClCompile>
+    <ClCompile Include="DeferredDestroyQueue.cpp">
+      <Filter>Core\Devices</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="MLEngine.h">
@@ -714,6 +717,9 @@
       <Filter>Core\Draw</Filter>
     </ClInclude>
     <ClInclude Include="DynamicConstantRing.h">
+      <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="DeferredDestroyQueue.h">
       <Filter>Core\Devices</Filter>
     </ClInclude>
   </ItemGroup>

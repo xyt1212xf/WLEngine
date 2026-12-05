@@ -55,22 +55,46 @@ namespace ML
 
 		if (Begin + Size > mCapacity)
 		{
-			// 环绕：回到 0 复用最旧区域。旧数据可能还在飞行中 → 等待。
-			// 命令队列 FIFO ⇒ fence 单调递增，等"最新一张票"即覆盖全部未决区间，
-			// 在飞行帧数 ≤ FrameCount 的前提下等待开销有界。
-			if (!mPending.empty())
-			{
-				mDevice->WaitForFrameFenceValue(mPending.back().FenceWhenSafe);
-				mPending.clear();
-			}
 			mHead = 0;
+			bWrapped = true;
 		}
-		mPending.push_back({ mHead + Size, FenceOfThisFrame });
+
+		// ---- 第二机会（UE: TrySubAllocation）----
+		// 撞上最旧在飞区间时非阻塞查它的 fence：已完成 → 释放复用。
+		// 分配永远线性推进 ⇒ 队首就是头指针前方唯一的障碍物，查它一个就够。
+		// 碰撞条件决定循环停在障碍物处；身后已完成区间由帧首 Recycle 统一回收。
+		if (bWrapped)
+		{
+			while (!mInFlight.empty() && mHead + Size > mInFlight.front().Offset)
+			{
+				if (!mDevice->IsFrameFenceComplete(mInFlight.front().FenceWhenSafe))
+				{
+					break;
+				}
+				mInFlight.pop_front();
+			}
+			// ---- 最后手段：仍撞上 → 阻塞等最旧票（在飞 ≤ FrameCount，等待有界）----
+			while (!mInFlight.empty() && mHead + Size > mInFlight.front().Offset)
+			{
+				mDevice->WaitForFrameFenceValue(mInFlight.front().FenceWhenSafe);
+				mInFlight.pop_front();
+			}
+		}
+
+		mInFlight.push_back({ mHead, Size, FenceOfThisFrame });
 
 		Result.CpuPtr = static_cast<uint8*>(mMappedData) + mHead;
 		Result.GpuVA = mBaseGpuVA + mHead;
 		mHead += Size;
 		return Result;
+	}
+
+	void CDynamicConstantRing::Recycle(uint64 CompletedFenceValue)
+	{
+		while (!mInFlight.empty() && mInFlight.front().FenceWhenSafe <= CompletedFenceValue)
+		{
+			mInFlight.pop_front();
+		}
 	}
 
 	void CDynamicConstantRing::Release()
@@ -85,7 +109,8 @@ namespace ML
 		mBaseGpuVA = 0;
 		mCapacity = 0;
 		mHead = 0;
-		mPending.clear();
+		bWrapped = false;
+		mInFlight.clear();
 	}
 
 }

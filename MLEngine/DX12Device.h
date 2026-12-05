@@ -69,6 +69,17 @@ namespace ML
 
 		UINT64 GetPendingFrameFenceValue() const { return mFenceValue; }
 
+		bool IsFrameFenceComplete(UINT64 Value) const
+		{
+			return mFence && mFence->GetCompletedValue() >= Value;
+		}
+
+		// GPU 已实际完成的票据值（UE: fence GetCompletedValue）。
+		UINT64 GetCompletedFrameFenceValue() const
+		{
+			return mFence ? mFence->GetCompletedValue() : 0;
+		}
+
 		// CPU 阻塞等待帧 fence 达到指定值（复用现有 mFenceEvent）。
 		void WaitForFrameFenceValue(UINT64 Value);
 
