@@ -32,6 +32,13 @@ namespace ML
 	constexpr uint32 InitialBatchReserve = 256;
 
 
+	struct FPerDrawConstants
+	{
+		FMatrix44 MVP;
+		FMatrix44 World;
+	};
+	static_assert(sizeof(FPerDrawConstants) == 128, "two row-major mat4");
+
 	// Draws a list of mesh batches that all belong to one pass (opaque or
 	// translucent). UE: the output of one FMeshPassProcessor. The PSO / root
 	// signature switch is amortised - it only re-binds when the Material (and thus
@@ -56,7 +63,7 @@ namespace ML
 		mFrameConstants = new CDynamicConstantRing();
 
 		FrameLights.Ambient = { 0.15f, 0.15f, 0.2f, 0.0f };
-		return mFrameConstants->Create(mpGraphicPlug->GetDevice());
+		return mFrameConstants->Create(mpGraphicPlug->GetDevice(), 1u << 21);
 	}
 
 	void CRenderer::_Draw()
@@ -244,11 +251,19 @@ namespace ML
 				pCmd->SetGraphicsRootSignature(mCurrentRS);
 			}
 			const FRootSignatureSlots& Slots = PSO->GetRootSlots();
-			FMatrix44 MVP = Batch.WorldMatrix * ViewMatrices.ViewProjMatrix;
-			pCmd->SetGraphicsRoot32BitConstants(Slots.MVP, 16, &MVP, 0);
-			if (Slots.HasWorld())
+			//FMatrix44 MVP = Batch.WorldMatrix * ViewMatrices.ViewProjMatrix;
+			//pCmd->SetGraphicsRoot32BitConstants(Slots.MVP, 16, &MVP, 0);
+			if (Slots.HasPrimitiveCB())
 			{
-				pCmd->SetGraphicsRoot32BitConstants(Slots.World, 16, &Batch.WorldMatrix, 0);
+				const CDynamicConstantRing::FAllocation PerDraw = mFrameConstants->Alloc(
+					sizeof(FPerDrawConstants), pRHIDevice->GetPendingFrameFenceValue());
+				if (PerDraw.CpuPtr)
+				{
+					FPerDrawConstants* Data = static_cast<FPerDrawConstants*>(PerDraw.CpuPtr);
+					Data->MVP = Batch.WorldMatrix * ViewMatrices.ViewProjMatrix;
+					Data->World = Batch.WorldMatrix;
+					pCmd->SetGraphicsRootConstantBufferView(Slots.PrimitiveCB, PerDraw.GpuVA);
+				}
 			}
 			if (Slots.HasLightCB())
 			{

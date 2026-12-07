@@ -38,7 +38,6 @@ namespace ML
 		D3D12_GPU_VIRTUAL_ADDRESS	mBaseGpuVA = 0;
 		uint32						mCapacity = 0;
 		uint64						mHead = 0;            // 下次分配起始偏移
-		bool						bWrapped = false;		// 头部环绕过一次后置位（碰撞检测激活）
 		std::deque<FPendingRange>	mInFlight;             // GPU 尚未读完的区间
 
 	};

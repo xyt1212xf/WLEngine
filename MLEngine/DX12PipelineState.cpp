@@ -23,25 +23,14 @@ namespace ML
 			UINT32 NumParams = 0;
 
 			// [0] MVP (or other) as 32-bit root constants bound to b0 (all shader stages).
-			if (Desc.RootConstantCount > 0)
+			if (Desc.PrimitiveCBCount > 0)
 			{
-				OutSlots.MVP = NumParams;  
-				D3D12_ROOT_PARAMETER& MVPParam = Params[NumParams++];
-				MVPParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-				MVPParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
-				MVPParam.Constants.ShaderRegister = 0;  // b0
-				MVPParam.Constants.RegisterSpace = 0;
-				MVPParam.Constants.Num32BitValues = Desc.RootConstantCount;
-			}
-			if (Desc.WorldConstantCount > 0)
-			{
-				OutSlots.World = NumParams; 
-				D3D12_ROOT_PARAMETER& WorldParam = Params[NumParams++];
-				WorldParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-				WorldParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
-				WorldParam.Constants.ShaderRegister = 1;   // b1
-				WorldParam.Constants.RegisterSpace = 0;
-				WorldParam.Constants.Num32BitValues = Desc.WorldConstantCount;
+				OutSlots.PrimitiveCB = NumParams;
+				D3D12_ROOT_PARAMETER& PrimParam = Params[NumParams++];
+				PrimParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+				PrimParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+				PrimParam.Descriptor.ShaderRegister = 0;  // b0
+				PrimParam.Descriptor.RegisterSpace = 0;
 			}
 			if (Desc.LightingCount > 0)
 			{
@@ -186,8 +175,7 @@ namespace ML
 				return Seed ^ (static_cast<uint64>(Val) + 0x9E3779B97F4A7C15ULL + (Seed << 6) + (Seed >> 2));
 			};
 		uint64 Key = 0;
-		Key = Combine(Key, Desc.RootConstantCount);
-		Key = Combine(Key, Desc.WorldConstantCount);
+		Key = Combine(Key, Desc.PrimitiveCBCount);
 		Key = Combine(Key, Desc.LightingCount);
 		Key = Combine(Key, Desc.SRVDescriptorCount);
 		Key = Combine(Key, Desc.SamplerDescriptorCount);

@@ -20,8 +20,7 @@ namespace ML
 		static constexpr UINT MaxDynamicSamplers = 4;
 		static constexpr UINT DynamicSamplerBaseRegister = MaxStaticSamplers;
 
-		uint32	RootConstantCount       = 0;  // 32-bit root constants at b0 (e.g. 16 for a 4x4 MVP)
-		uint32  WorldConstantCount      = 0;  // World at b1 (16)
+		uint32	PrimitiveCBCount        = 0;  // 32-bit root constants at b0 (e.g. 16 for a 4x4 MVP)
 		uint32	SRVDescriptorCount      = 0;  // SRVs in ONE descriptor table (t0..tN-1), pixel-visible
 		uint32	SamplerDescriptorCount  = 0;  // samplers in ONE descriptor table (s0..sN-1), pixel-visible
 		uint32  StaticSamplerCount		= 0;
@@ -31,8 +30,7 @@ namespace ML
 
 		bool operator==(const FRootSignatureDesc& Other) const
 		{
-			if (RootConstantCount != Other.RootConstantCount ||
-				WorldConstantCount != Other.WorldConstantCount ||
+			if (PrimitiveCBCount != Other.PrimitiveCBCount ||
 				LightingCount != Other.LightingCount ||
 				SRVDescriptorCount != Other.SRVDescriptorCount ||
 				SamplerDescriptorCount != Other.SamplerDescriptorCount ||
@@ -58,13 +56,12 @@ namespace ML
 	{
 		static constexpr UINT32 Invalid = 0xFFFFFFFFu;
 
-		UINT32 MVP = Invalid;   // b0 root constants
-		UINT32 World = Invalid;   // b1 root constants
+		UINT32 PrimitiveCB = Invalid;   // b0 root constants
 		UINT32 LightCB = Invalid;   // b2 root CBV（ring slice VA）
 		UINT32 SRVTable = Invalid;   // t0..t(N-1) 表
 		UINT32 SamplerTable = Invalid;   // s6..s(N-1) 表（静态采样器占 s0~s5）
 
-		bool HasWorld()    const { return Invalid != World; }
+		bool HasPrimitiveCB()    const { return Invalid != PrimitiveCB; }
 		bool HasLightCB()  const { return Invalid != LightCB; }
 		bool HasSRVTable() const { return Invalid != SRVTable; }
 		bool HasSampler()  const { return Invalid != SamplerTable; }

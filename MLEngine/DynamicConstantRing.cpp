@@ -56,30 +56,49 @@ namespace ML
 		if (Begin + Size > mCapacity)
 		{
 			mHead = 0;
-			bWrapped = true;
 		}
 
 		// ---- 第二机会（UE: TrySubAllocation）----
 		// 撞上最旧在飞区间时非阻塞查它的 fence：已完成 → 释放复用。
 		// 分配永远线性推进 ⇒ 队首就是头指针前方唯一的障碍物，查它一个就够。
-		// 碰撞条件决定循环停在障碍物处；身后已完成区间由帧首 Recycle 统一回收。
-		if (bWrapped)
+		//
+		// 障碍判定必须是「两段区间相交」：
+		// 环绕一圈后队首常常落在 head **身后**（同一次环绕里更早分配的切片），
+		// 只写 mHead + Size > Offset 会把身后区间误判成障碍 —— 轻则每笔 Alloc
+		// 都去等上一帧（CPU/GPU 串行化），重则等到的正是本帧自己尚未 Signal
+		// 的票（EndDraw 在 _Flush 之后才 Signal）→ 死锁。
+		const auto IsObstacle = [this, Size](const FPendingRange& Slice)
 		{
-			while (!mInFlight.empty() && mHead + Size > mInFlight.front().Offset)
+			// 半开区间相交才算障碍：[mHead, mHead+Size) ∩ [Slice.Offset, Slice.Offset+Slice.Size) ≠ ∅
+			// （不相交的判据是 mHead >= Slice.End || mHead + Size <= Slice.Offset，别写成它本身）
+			return mHead < Slice.Offset + Slice.Size && Slice.Offset < mHead + Size;
+		};
+
+		while (!mInFlight.empty() && IsObstacle(mInFlight.front()))
+		{
+			if (!mDevice->IsFrameFenceComplete(mInFlight.front().FenceWhenSafe))
 			{
-				if (!mDevice->IsFrameFenceComplete(mInFlight.front().FenceWhenSafe))
-				{
-					break;
-				}
-				mInFlight.pop_front();
+				break;
 			}
-			// ---- 最后手段：仍撞上 → 阻塞等最旧票（在飞 ≤ FrameCount，等待有界）----
-			while (!mInFlight.empty() && mHead + Size > mInFlight.front().Offset)
-			{
-				mDevice->WaitForFrameFenceValue(mInFlight.front().FenceWhenSafe);
-				mInFlight.pop_front();
-			}
+			mInFlight.pop_front();
 		}
+		// ---- 最后手段：仍撞上 → 阻塞等最旧票（在飞 ≤ FrameCount，等待有界）----
+		// 死锁防护：队首障碍的票若属于「本帧自己」（尚未 EndDraw Signal），
+		// 等待必然永不返回（Signal 在 _Flush 返回之后才发生，见 Renderer::_End）。
+		// 只有单帧分配量绕完一整圈才会走到这里 ⇒ 放弃本次分配并报出来，
+		// 而不是把渲染线程挂死。
+		while (!mInFlight.empty() && IsObstacle(mInFlight.front()))
+		{
+			if (mInFlight.front().FenceWhenSafe >= FenceOfThisFrame)
+			{
+				OutputDebugStringA("[Ring] alloc blocked by own in-flight slice, "
+					"capacity too small for one frame's allocations\n");
+				return FAllocation();   // 空分配：CpuPtr/GpuVA 均为 0
+			}
+			mDevice->WaitForFrameFenceValue(mInFlight.front().FenceWhenSafe);
+			mInFlight.pop_front();
+		}
+		
 
 		mInFlight.push_back({ mHead, Size, FenceOfThisFrame });
 
@@ -109,7 +128,6 @@ namespace ML
 		mBaseGpuVA = 0;
 		mCapacity = 0;
 		mHead = 0;
-		bWrapped = false;
 		mInFlight.clear();
 	}
 

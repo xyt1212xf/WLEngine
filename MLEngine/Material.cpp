@@ -195,8 +195,7 @@ namespace ML
 		// an enum of variants. A textured material adds the SRV/Sampler tables on top of
 		// the shared MVP constant; a plain one keeps just the constant.
 		FRootSignatureDesc RootSigDesc;
-		RootSigDesc.RootConstantCount = 16;   // 4x4 MVP at b0
-		RootSigDesc.WorldConstantCount = 16;   // 4x4 MVP at b1
+		RootSigDesc.PrimitiveCBCount = 1;   // 4x4 MVP at b0
 		RootSigDesc.LightingCount = 16;   // 灯光常量块 b2 (root CBV), >0 即启用
 
 		RootSigDesc.SRVDescriptorCount     = bUsesBaseColorTexture ? 1u : 0u;
