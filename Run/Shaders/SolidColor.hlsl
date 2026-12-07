@@ -13,7 +13,11 @@
 // C++ 侧 FMatrix44 是行主序存储、行向量约定(点 * 矩阵),
 // 因此这里声明 row_major, 上传前不需要转置
 // 注意: MVP 的组合顺序应为 World * View * Proj (行向量约定从左到右依次变换)
-row_major float4x4 g_MVP : register(b0);
+cbuffer PerDrawCB : register(b0)
+{
+    row_major float4x4 g_MVP;    // offset 0
+};
+
 
 struct VSIn
 {

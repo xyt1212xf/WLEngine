@@ -57,7 +57,7 @@ namespace ML
 		static constexpr UINT32 Invalid = 0xFFFFFFFFu;
 
 		UINT32 PrimitiveCB = Invalid;   // b0 root constants
-		UINT32 LightCB = Invalid;   // b2 root CBV（ring slice VA）
+		UINT32 LightCB = Invalid;   // b1 root CBV（ring slice VA）
 		UINT32 SRVTable = Invalid;   // t0..t(N-1) 表
 		UINT32 SamplerTable = Invalid;   // s6..s(N-1) 表（静态采样器占 s0~s5）
 

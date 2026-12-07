@@ -18,8 +18,6 @@ namespace ML
 		ID3D12RootSignature* BuildRootSignature(ID3D12Device* pDevice, const FRootSignatureDesc& Desc, FRootSignatureSlots& OutSlots)
 		{
 			D3D12_ROOT_PARAMETER Params[5] = {};
-			D3D12_DESCRIPTOR_RANGE SRVRange = {};
-			D3D12_DESCRIPTOR_RANGE SamplerRange = {};
 			UINT32 NumParams = 0;
 
 			// [0] MVP (or other) as 32-bit root constants bound to b0 (all shader stages).
@@ -45,6 +43,7 @@ namespace ML
 			{
 				// [1] One SRV descriptor table covering t0..t(N-1), pixel-visible. N contiguous
 				// SRVs let the shader bind Texture2D gTex[N] : register(t0) (or register(t0..t7)).
+				D3D12_DESCRIPTOR_RANGE SRVRange = {};
 				OutSlots.SRVTable = NumParams;  
 				SRVRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
 				SRVRange.NumDescriptors = Desc.SRVDescriptorCount;
@@ -63,6 +62,7 @@ namespace ML
 			{
 				OutSlots.SamplerTable = NumParams;		
 				// [2] One sampler descriptor table covering s6..s(5+N), pixel-visible.
+				D3D12_DESCRIPTOR_RANGE SamplerRange = {};
 				SamplerRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
 				SamplerRange.NumDescriptors = Desc.SamplerDescriptorCount;
 				SamplerRange.BaseShaderRegister = FRootSignatureDesc::DynamicSamplerBaseRegister;  // s6（= MaxStaticSamplers，避开静态 s0..s5）

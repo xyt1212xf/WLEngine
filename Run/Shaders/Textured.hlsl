@@ -12,7 +12,10 @@
 //================================================================================
 
 // C++ 侧 FMatrix44 是行主序存储、行向量约定(点 * 矩阵), 所以这里 row_major。
-row_major float4x4 g_MVP : register(b0);
+cbuffer PerDrawCB : register(b0)
+{
+    row_major float4x4 g_MVP;    // offset 0
+};
 
 // UE: UMaterialInterface 的 BaseColor 纹理参数 + 它的采样器状态。
 Texture2D    g_BaseColor        : register(t0);

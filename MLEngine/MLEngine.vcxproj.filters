@@ -264,9 +264,6 @@
     <ClCompile Include="GlobalShader.cpp">
       <Filter>Core\Draw\Shader</Filter>
     </ClCompile>
-    <ClCompile Include="SolidColorShader.cpp">
-      <Filter>Core\Draw\Shader</Filter>
-    </ClCompile>
     <ClCompile Include="TexturedShader.cpp">
       <Filter>Core\Draw\Shader</Filter>
     </ClCompile>
@@ -374,6 +371,9 @@
     </ClCompile>
     <ClCompile Include="DeferredDestroyQueue.cpp">
       <Filter>Core\Devices</Filter>
+    </ClCompile>
+    <ClCompile Include="SolidColorShader.cpp">
+      <Filter>Core\Draw\Shader</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -602,9 +602,6 @@
     <ClInclude Include="GlobalShader.h">
       <Filter>Core\Draw\Shader</Filter>
     </ClInclude>
-    <ClInclude Include="SolidColorShader.h">
-      <Filter>Core\Draw\Shader</Filter>
-    </ClInclude>
     <ClInclude Include="TexturedShader.h">
       <Filter>Core\Draw\Shader</Filter>
     </ClInclude>
@@ -721,6 +718,9 @@
     </ClInclude>
     <ClInclude Include="DeferredDestroyQueue.h">
       <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="SolidColorShader.h">
+      <Filter>Core\Draw\Shader</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
