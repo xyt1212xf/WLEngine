@@ -38,7 +38,7 @@ namespace ML
 				D3D12_ROOT_PARAMETER& LightParam = Params[NumParams++];
 				LightParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
 				LightParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-				LightParam.Descriptor.ShaderRegister = 2;  // b2
+				LightParam.Descriptor.ShaderRegister = 1;  // b1
 				LightParam.Descriptor.RegisterSpace = 0;
 			}
 			if (Desc.SRVDescriptorCount > 0)

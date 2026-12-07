@@ -1,12 +1,10 @@
-cbuffer TransformCB : register(b0)
+
+cbuffer PerDrawCB : register(b0)
 {
-    row_major float4x4 g_MVP;
+    row_major float4x4 g_MVP;    // offset 0
+    row_major float4x4 g_World;  // offset 64
 };
 
-cbuffer WorldCB : register(b1)
-{
-    row_major float4x4 g_World;
-};
 
 // 灯类型, 与 C++ 侧 ELightGPUType (LightShader.h) 一致
 #define LIGHT_TYPE_DIRECTIONAL 0
@@ -23,7 +21,7 @@ struct SceneLight
 };
 
 // per-frame 灯光常量块, 与 C++ 侧 FLightFrameConstants 一致
-cbuffer Lighting : register(b2)
+cbuffer Lighting : register(b1)
 {
     float4     g_Ambient;    // rgb = 环境光
     float4     g_NumLights;  // x = 本帧灯数

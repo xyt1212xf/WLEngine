@@ -10,14 +10,10 @@
 //   太阳取灯数组里第一盏方向光（UE: SkyAtmosphere 的太阳即场景方向光）。
 //================================================================================
 
-cbuffer TransformCB : register(b0)
+cbuffer PerDrawCB : register(b0)
 {
-    row_major float4x4 g_MVP;
-};
-
-cbuffer WorldCB : register(b1)
-{
-    row_major float4x4 g_World;
+    row_major float4x4 g_MVP;    // offset 0
+    row_major float4x4 g_World;  // offset 64
 };
 
 #define LIGHT_TYPE_DIRECTIONAL 0
@@ -32,7 +28,7 @@ struct SceneLight
     float4 SpotAngles;      // x = cos(内锥半角), y = cos(外锥半角)
 };
 
-cbuffer Lighting : register(b2)
+cbuffer Lighting : register(b1)
 {
     float4     g_Ambient;
     float4     g_NumLights;

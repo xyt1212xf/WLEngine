@@ -1,20 +1,17 @@
 //================================================================================
 // Landscape.hlsl — 地形着色器：base color 分层混合 + 场景光照
 //   对齐 Lighting.hlsl 的光照通路；根签名每个材质 PSO 都已启用
-//   b0=MVP / b1=World / b2=光照CBV / t0=分层贴图(Texture2DArray) / s0=采样器
+//   b0=per-draw CBV(MVP+World) / b2=光照CBV / t0=分层贴图(Texture2DArray) / s0=采样器
 //================================================================================
 
-//row_major float4x4 g_MVP   : register(b0);
-//row_major float4x4 g_World : register(b1);
-
-cbuffer TransformCB : register(b0)
+// per-draw 常量：与 C++ 侧 FPerDrawConstants（Renderer.cpp）逐字节一致，
+// 由 ring 切片承载、根签名 b0 走 root CBV（UE: per-primitive uniform buffer）。
+// 注意：128 字节占 b0+b1 两级 cbuffer 寄存器，所以光照块必须留在 b2——
+// 新的根签名里已没有 b1 参数，任何 register(b1) 声明都会读到全零。
+cbuffer PerDrawCB : register(b0)
 {
-    row_major float4x4 g_MVP;
-};
-
-cbuffer WorldCB : register(b1)
-{
-    row_major float4x4 g_World;
+    row_major float4x4 g_MVP;    // offset 0
+    row_major float4x4 g_World;  // offset 64
 };
 
 // 灯类型, 与 C++ 侧 ELightGPUType (LightShader.h) 一致
@@ -32,7 +29,7 @@ struct SceneLight
 };
 
 // per-frame 灯光常量块, 与 C++ 侧 FLightFrameConstants 一致
-cbuffer Lighting : register(b2)
+cbuffer Lighting : register(b1)
 {
     float4     g_Ambient;    // rgb = 环境光
     float4     g_NumLights;  // x = 本帧灯数
