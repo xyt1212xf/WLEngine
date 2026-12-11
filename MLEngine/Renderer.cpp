@@ -63,7 +63,7 @@ namespace ML
 		mFrameConstants = new CDynamicConstantRing();
 
 		FrameLights.Ambient = { 0.15f, 0.15f, 0.2f, 0.0f };
-		return mFrameConstants->Create(mpGraphicPlug->GetDevice(), 1u << 21);
+		return mFrameConstants->Create(mpGraphicPlug->GetDevice(), 1u << 20);
 	}
 
 	void CRenderer::_Draw()
@@ -113,7 +113,6 @@ namespace ML
 		CRHIDevice* pRHIDevice = mpGraphicPlug->GetDevice();
 		// 帧首：非阻塞回收 ring 已完成区间 + 执行到期销毁（UE: 每帧 fence 确认后）
 		const UINT64 CompletedFence = pRHIDevice->GetCompletedFrameFenceValue();
-		mFrameConstants->Recycle(CompletedFence);
 		CFenceDeferredDestroyQueue::Get().Flush(CompletedFence);
 
 		CDynamicConstantRing::FAllocation LightCB = mFrameConstants->Alloc(
@@ -257,13 +256,17 @@ namespace ML
 			{
 				const CDynamicConstantRing::FAllocation PerDraw = mFrameConstants->Alloc(
 					sizeof(FPerDrawConstants), pRHIDevice->GetPendingFrameFenceValue());
-				if (PerDraw.CpuPtr)
+				if (!PerDraw.CpuPtr)
 				{
-					FPerDrawConstants* Data = static_cast<FPerDrawConstants*>(PerDraw.CpuPtr);
-					Data->MVP = Batch.WorldMatrix * ViewMatrices.ViewProjMatrix;
-					Data->World = Batch.WorldMatrix;
-					pCmd->SetGraphicsRootConstantBufferView(Slots.PrimitiveCB, PerDraw.GpuVA);
+					// ring 撞上本帧自己的票（单帧分配量超过容量）→ 跳过这一笔 draw。
+					// 不能带着上一次绑定的 root CBV 继续画：那会用别的物体的 MVP
+					// 渲染当前批次，表现为画面错乱/物体错位，且极难排查。
+					continue;
 				}
+				FPerDrawConstants* Data = static_cast<FPerDrawConstants*>(PerDraw.CpuPtr);
+				Data->MVP = Batch.WorldMatrix * ViewMatrices.ViewProjMatrix;
+				Data->World = Batch.WorldMatrix;
+				pCmd->SetGraphicsRootConstantBufferView(Slots.PrimitiveCB, PerDraw.GpuVA);
 			}
 			if (Slots.HasLightCB())
 			{

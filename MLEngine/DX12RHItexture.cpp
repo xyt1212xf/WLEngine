@@ -188,11 +188,15 @@ namespace ML
 
 	void CDX12RHITexture2D::Release()
 	{
-		CGraphicPlug* pPlug = GEngine ? GEngine->GetPlugs<CGraphicPlug>() : nullptr;
-		CDX12RHIDevice* pRHIDevice = pPlug ? pPlug->GetDevice() : nullptr;
-		if (pRHIDevice && bHasSRV)
+		if (bHasSRV)
 		{
-			pRHIDevice->FreeSRV(SRVSlot);
+			CGraphicPlug* pPlug = GEngine ? GEngine->GetPlugs<CGraphicPlug>() : nullptr;
+			CDX12RHIDevice* pRHIDevice = pPlug ? pPlug->GetDevice() : nullptr;
+		
+			if (pRHIDevice)
+			{
+				pRHIDevice->FreeSRV(SRVSlot);
+			}
 		}
 		bHasSRV = false;
 		SRVSlot = 0;

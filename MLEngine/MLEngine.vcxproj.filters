@@ -375,6 +375,9 @@
     <ClCompile Include="SolidColorShader.cpp">
       <Filter>Core\Draw\Shader</Filter>
     </ClCompile>
+    <ClCompile Include="OnlineDescriptorHeap.cpp">
+      <Filter>Core\Devices</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="MLEngine.h">
@@ -721,6 +724,9 @@
     </ClInclude>
     <ClInclude Include="SolidColorShader.h">
       <Filter>Core\Draw\Shader</Filter>
+    </ClInclude>
+    <ClInclude Include="OnlineDescriptorHeap.h">
+      <Filter>Core\Devices</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

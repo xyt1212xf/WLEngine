@@ -21,7 +21,7 @@ namespace ML
 		// first so every cached ID3D12RootSignature is gone before the device itself.
 		FRootSignatureCache::Get().ReleaseAll();
 		SafeRelease(mSamplerHeap);
-		SafeRelease(mSrvHeap);
+		SafeRelease(mSrvOfflineHeap);
 		SafeRelease(mDepthStencil);
 		SafeRelease(mDsvHeap);
 		SafeRelease(mGraphicCommandList);
@@ -448,13 +448,16 @@ namespace ML
 		D3D12_DESCRIPTOR_HEAP_DESC SrvHeapDesc = {};
 		SrvHeapDesc.NumDescriptors = MaxSRVDescriptors;
 		SrvHeapDesc.Type  = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-		SrvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-		if (FAILED(mpDevice->CreateDescriptorHeap(&SrvHeapDesc, IID_PPV_ARGS(&mSrvHeap))))
+		SrvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+		if (FAILED(mpDevice->CreateDescriptorHeap(&SrvHeapDesc, IID_PPV_ARGS(&mSrvOfflineHeap))))
 		{
 			return false;
 		}
 		mCbvSrvDescriptorSize = mpDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-
+		if (!mOnlineSrvHeap.Create(this, OnlineSRVSlotCapacity))
+		{
+			return false;
+		}
 		D3D12_DESCRIPTOR_HEAP_DESC SamplerHeapDesc = {};
 		SamplerHeapDesc.NumDescriptors = FRootSignatureDesc::MaxDynamicSamplers;
 		SamplerHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER;
@@ -496,7 +499,7 @@ namespace ML
 
 	bool CDX12RHIDevice::AllocSRV(ID3D12Resource* InResource, const D3D12_SHADER_RESOURCE_VIEW_DESC& Desc, UINT32& OutSlot)
 	{
-		if (nullptr == InResource || nullptr == mSrvHeap)
+		if (nullptr == InResource || nullptr == mSrvOfflineHeap)
 		{
 			return false;
 		}
@@ -538,7 +541,7 @@ namespace ML
 	{
 		OutBaseSlot = InvalidSRVSlot;
 		// Count 上限即整个堆：既挡住无意义请求，也挡住下面加法在 UINT32 上的回绕。
-		if (0 == Count || Count > MaxSRVDescriptors || nullptr == mSrvHeap)
+		if (0 == Count || Count > MaxSRVDescriptors || nullptr == mSrvOfflineHeap)
 		{
 			return false;
 		}
@@ -575,7 +578,7 @@ namespace ML
 
 	void CDX12RHIDevice::WriteSRV(ID3D12Resource* InResource, const D3D12_SHADER_RESOURCE_VIEW_DESC& Desc, UINT32 Slot)
 	{
-		if (nullptr == InResource || nullptr == mSrvHeap || Slot >= MaxSRVDescriptors)
+		if (nullptr == InResource || nullptr == mSrvOfflineHeap || Slot >= MaxSRVDescriptors)
 		{
 			return;
 		}
@@ -585,13 +588,13 @@ namespace ML
 
 	D3D12_CPU_DESCRIPTOR_HANDLE CDX12RHIDevice::GetSRVCPUHandle(UINT32 Slot) const
 	{
-		return CD3DX12_CPU_DESCRIPTOR_HANDLE(mSrvHeap->GetCPUDescriptorHandleForHeapStart(),
+		return CD3DX12_CPU_DESCRIPTOR_HANDLE(mSrvOfflineHeap->GetCPUDescriptorHandleForHeapStart(),
 			(INT32)Slot, mCbvSrvDescriptorSize);
 	}
 
 	D3D12_GPU_DESCRIPTOR_HANDLE CDX12RHIDevice::GetSRVGPUHandle(UINT32 Slot) const
 	{
-		return CD3DX12_GPU_DESCRIPTOR_HANDLE(mSrvHeap->GetGPUDescriptorHandleForHeapStart(),
+		return CD3DX12_GPU_DESCRIPTOR_HANDLE(mSrvOfflineHeap->GetGPUDescriptorHandleForHeapStart(),
 			(INT32)Slot, mCbvSrvDescriptorSize);
 	}
 
@@ -606,6 +609,23 @@ namespace ML
 		return CD3DX12_GPU_DESCRIPTOR_HANDLE(mSamplerHeap->GetGPUDescriptorHandleForHeapStart(),
 			(INT32)Slot, mSamplerDescriptorSize);
 
+	}
+
+	D3D12_GPU_DESCRIPTOR_HANDLE CDX12RHIDevice::StageSRV(D3D12_CPU_DESCRIPTOR_HANDLE OfflineSRV, UINT64 FenceOfThisFrame)
+	{
+		D3D12_GPU_DESCRIPTOR_HANDLE Null = {};
+		if (0 == OfflineSRV.ptr || nullptr == mpDevice)
+		{
+			return Null;
+		}
+		COnlineDescriptorHeap::FTable Table = mOnlineSrvHeap.Alloc(1, FenceOfThisFrame);
+		if (!Table.IsValid())
+		{
+			return Null;
+		}
+		// UE DescriptorCache::CopyDescriptors —— CPU-only → shader-visible。
+		mpDevice->CopyDescriptorsSimple(1, Table.CpuHandle, OfflineSRV, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		return Table.GpuHandle;
 	}
 
 	D3D12_GPU_DESCRIPTOR_HANDLE CDX12RHIDevice::GetStaticSamplerGPUHandle() const

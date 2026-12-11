@@ -4,9 +4,12 @@
 #include <dxgi1_6.h>
 #include "Common.h"
 #include "Refcount.h"
+#include "OnlineDescriptorHeap.h"
 
 namespace ML
 {
+
+
 	class CDX12RHIDevice : public CRefcount
 	{
 		friend class CGraphicPlug;
@@ -19,7 +22,12 @@ namespace ML
 		// resident at once. UE counterpart: the online descriptor allocator's
 		// descriptor blocks - unbounded there, fixed here until we need the
 		// same rolling/frame-descriptor machinery.
-		static constexpr UINT32 MaxSRVDescriptors = 1024;
+		 
+		// MaxSRVDescriptors 注释更新为 offline heap 语义，值从 1024 提到 4096：
+		static constexpr UINT32 MaxSRVDescriptors = 4096;   // offline(CPU-only) 纹理 SRV 槽数
+
+		// 新增：单帧 online 描述符槽容量（UE block size）
+		static constexpr UINT32 OnlineSRVSlotCapacity = 4096;
 
 		CDX12RHIDevice();
 		virtual ~CDX12RHIDevice();
@@ -58,7 +66,10 @@ namespace ML
 		D3D12_GPU_DESCRIPTOR_HANDLE GetSamplerGPUHandle(UINT32 Slot) const;
 
 		// The heaps themselves, for SetDescriptorHeaps before a draw.
-		ID3D12DescriptorHeap* GetSrvHeap() const { return mSrvHeap; }
+		ID3D12DescriptorHeap* GetOnlineSrvHeap() const { return mOnlineSrvHeap.GetHeap(); }
+		D3D12_GPU_DESCRIPTOR_HANDLE StageSRV(D3D12_CPU_DESCRIPTOR_HANDLE OfflineSRV, UINT64 FenceOfThisFrame);
+
+		ID3D12DescriptorHeap* GetSrvHeap() const { return mSrvOfflineHeap; }
 		ID3D12DescriptorHeap* GetSamplerHeap() const { return mSamplerHeap; }
 
 		// The engine's single static sampler: linear filtering, wrap addressing.
@@ -102,7 +113,10 @@ namespace ML
 		ID3D12Resource* mDepthStencil = nullptr;
 
 		// Shader-visible CBV/SRV/UAV heap + the free list that hands out slots.
-		ID3D12DescriptorHeap* mSrvHeap = nullptr;
+		ID3D12DescriptorHeap* mSrvOfflineHeap = nullptr;
+	//	ID3D12DescriptorHeap* mSrvOfflineHeap = nullptr;
+		COnlineDescriptorHeap mOnlineSrvHeap;   // 新增
+
 		UINT32 mCbvSrvDescriptorSize = 0;
 		UINT32 mSamplerDescriptorSize  = 0;
 		UINT32 mNextSRVSlot = 0;
