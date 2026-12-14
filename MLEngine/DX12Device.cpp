@@ -25,6 +25,7 @@ namespace ML
 		SafeRelease(mDepthStencil);
 		SafeRelease(mDsvHeap);
 		SafeRelease(mGraphicCommandList);
+		mOnlineSrvHeap.Release();
 		for (ID3D12CommandAllocator*& Allocator : mCommandAllocators)
 		{
 			SafeRelease(Allocator);
@@ -589,12 +590,6 @@ namespace ML
 	D3D12_CPU_DESCRIPTOR_HANDLE CDX12RHIDevice::GetSRVCPUHandle(UINT32 Slot) const
 	{
 		return CD3DX12_CPU_DESCRIPTOR_HANDLE(mSrvOfflineHeap->GetCPUDescriptorHandleForHeapStart(),
-			(INT32)Slot, mCbvSrvDescriptorSize);
-	}
-
-	D3D12_GPU_DESCRIPTOR_HANDLE CDX12RHIDevice::GetSRVGPUHandle(UINT32 Slot) const
-	{
-		return CD3DX12_GPU_DESCRIPTOR_HANDLE(mSrvOfflineHeap->GetGPUDescriptorHandleForHeapStart(),
 			(INT32)Slot, mCbvSrvDescriptorSize);
 	}
 

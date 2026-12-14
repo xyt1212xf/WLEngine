@@ -208,16 +208,15 @@ namespace ML
 		ArraySize = 1;
 	}
 
-	D3D12_GPU_DESCRIPTOR_HANDLE CDX12RHITexture2D::GetSRVGPUHandle() const
+	D3D12_CPU_DESCRIPTOR_HANDLE CDX12RHITexture2D::GetSRVCPUHandle() const
 	{
-		D3D12_GPU_DESCRIPTOR_HANDLE Handle = {};
+		D3D12_CPU_DESCRIPTOR_HANDLE Handle = {};
 		if (!bHasSRV)
 		{
 			return Handle;
 		}
-
 		CGraphicPlug* pPlug = GEngine ? GEngine->GetPlugs<CGraphicPlug>() : nullptr;
 		CDX12RHIDevice* pRHIDevice = pPlug ? pPlug->GetDevice() : nullptr;
-		return pRHIDevice ? pRHIDevice->GetSRVGPUHandle(SRVSlot) : Handle;
+		return pRHIDevice ? pRHIDevice->GetSRVCPUHandle(SRVSlot) : Handle;
 	}
 }

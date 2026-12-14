@@ -275,11 +275,17 @@ namespace ML
 
 			if (Slots.HasSRVTable() && Batch.Material->HasBaseColorTexture())
 			{
-				// 采样全走静态采样器（s0~s7 固化在根签名里），描述符堆只挂 SRV
-				ID3D12DescriptorHeap* Heaps[] = { pRHIDevice->GetSrvHeap() };
+				const D3D12_GPU_DESCRIPTOR_HANDLE OnlineSRV = pRHIDevice->StageSRV(
+					Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetSRVCPUHandle(),
+					pRHIDevice->GetPendingFrameFenceValue());
+
+				if (0 == OnlineSRV.ptr)
+				{
+					continue;   // online 槽满：跳过这笔，避免带着上一张表的 SRV 画错
+				}
+				ID3D12DescriptorHeap* Heaps[] = { pRHIDevice->GetOnlineSrvHeap() };
 				pCmd->SetDescriptorHeaps(_countof(Heaps), Heaps);
-				pCmd->SetGraphicsRootDescriptorTable(Slots.SRVTable,
-					Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetSRVGPUHandle());
+				pCmd->SetGraphicsRootDescriptorTable(Slots.SRVTable, OnlineSRV);
 			}
 			pCmd->DrawIndexedInstanced(Batch.Element.NumIndices, 1, Batch.Element.FirstIndex, Batch.Element.BaseVertex, 0);
 		}

@@ -17,11 +17,6 @@ namespace ML
 		// Number of back buffers == number of frames that may be in flight.
 		static constexpr UINT32 FrameCount = 2;
 
-		// Capacity of the shader-visible CBV/SRV/UAV heap. One slot per texture
-		// (mip-less P0 textures), so this is also how many textures can be
-		// resident at once. UE counterpart: the online descriptor allocator's
-		// descriptor blocks - unbounded there, fixed here until we need the
-		// same rolling/frame-descriptor machinery.
 		 
 		// MaxSRVDescriptors 注释更新为 offline heap 语义，值从 1024 提到 4096：
 		static constexpr UINT32 MaxSRVDescriptors = 4096;   // offline(CPU-only) 纹理 SRV 槽数
@@ -60,7 +55,6 @@ namespace ML
 		void WriteSRV(ID3D12Resource* InResource, const D3D12_SHADER_RESOURCE_VIEW_DESC& Desc, UINT32 Slot);
 
 		D3D12_CPU_DESCRIPTOR_HANDLE GetSRVCPUHandle(UINT32 Slot) const;
-		D3D12_GPU_DESCRIPTOR_HANDLE GetSRVGPUHandle(UINT32 Slot) const;
 
 		D3D12_CPU_DESCRIPTOR_HANDLE GetSamplerCPUHandle(UINT32 Slot) const;
 		D3D12_GPU_DESCRIPTOR_HANDLE GetSamplerGPUHandle(UINT32 Slot) const;
@@ -69,7 +63,6 @@ namespace ML
 		ID3D12DescriptorHeap* GetOnlineSrvHeap() const { return mOnlineSrvHeap.GetHeap(); }
 		D3D12_GPU_DESCRIPTOR_HANDLE StageSRV(D3D12_CPU_DESCRIPTOR_HANDLE OfflineSRV, UINT64 FenceOfThisFrame);
 
-		ID3D12DescriptorHeap* GetSrvHeap() const { return mSrvOfflineHeap; }
 		ID3D12DescriptorHeap* GetSamplerHeap() const { return mSamplerHeap; }
 
 		// The engine's single static sampler: linear filtering, wrap addressing.
@@ -114,7 +107,6 @@ namespace ML
 
 		// Shader-visible CBV/SRV/UAV heap + the free list that hands out slots.
 		ID3D12DescriptorHeap* mSrvOfflineHeap = nullptr;
-	//	ID3D12DescriptorHeap* mSrvOfflineHeap = nullptr;
 		COnlineDescriptorHeap mOnlineSrvHeap;   // 新增
 
 		UINT32 mCbvSrvDescriptorSize = 0;

@@ -45,7 +45,7 @@ namespace ML
 
 		// GPU handle the renderer feeds to SetGraphicsRootDescriptorTable.
 		// Empty handle when the texture has no SRV (not created / already released).
-		D3D12_GPU_DESCRIPTOR_HANDLE GetSRVGPUHandle() const;
+		D3D12_CPU_DESCRIPTOR_HANDLE GetSRVCPUHandle() const;
 
 	protected:
 		// Shared implementation of both public Create overloads. bArrayView
