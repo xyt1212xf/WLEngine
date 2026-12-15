@@ -5,6 +5,7 @@
 #include "Common.h"
 #include "Refcount.h"
 #include "OnlineDescriptorHeap.h"
+#include "D3D12RHICommon.h"
 
 namespace ML
 {
@@ -33,6 +34,8 @@ namespace ML
 		void ExecuteUploadAndWait(ID3D12GraphicsCommandList* UploadList);
 		bool initDevice(HWND hWnd);
 
+		CD3D12Adapter* GetParentAdapter() const { return mpParentAdapter; }
+		FRHIGPUMask GetGPUMask() const { return mGPUMask; }
 		// -------------------------------------------------------------------
 		// Shader-visible descriptors.
 		//
@@ -95,7 +98,8 @@ namespace ML
 		bool _InitShaderVisibleHeaps();
 
 	private:
-
+		CD3D12Adapter* mpParentAdapter = nullptr;
+		FRHIGPUMask mGPUMask = FRHIGPUMask::GPU0();
 		UINT32 mRtvDescriptorSize = 0;
 		ID3D12Device* mpDevice = nullptr;
 

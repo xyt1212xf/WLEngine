@@ -378,6 +378,15 @@
     <ClCompile Include="OnlineDescriptorHeap.cpp">
       <Filter>Core\Devices</Filter>
     </ClCompile>
+    <ClCompile Include="D3D12StateCache.cpp">
+      <Filter>Core\Devices\DX12</Filter>
+    </ClCompile>
+    <ClCompile Include="D3D12RHICommon.cpp">
+      <Filter>Core\Devices\DX12</Filter>
+    </ClCompile>
+    <ClCompile Include="D3D12Adapter.cpp">
+      <Filter>Core\Devices\DX12</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="MLEngine.h">
@@ -727,6 +736,15 @@
     </ClInclude>
     <ClInclude Include="OnlineDescriptorHeap.h">
       <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="D3D12StateCache.h">
+      <Filter>Core\Devices\DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="D3D12RHICommon.h">
+      <Filter>Core\Devices\DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="D3D12Adapter.h">
+      <Filter>Core\Devices\DX12</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
