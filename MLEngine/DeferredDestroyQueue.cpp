@@ -1,5 +1,8 @@
 ﻿#include "DeferredDestroyQueue.h"
 #include "Device.h"
+#include "MLEngine.h"
+#include "GraphicPlug.h"
+
 namespace ML
 {
 	CFenceDeferredDestroyQueue& CFenceDeferredDestroyQueue::Get()
@@ -58,4 +61,24 @@ namespace ML
 		std::lock_guard<std::mutex> Lock(mMutex);
 		return mPending.empty();
 	}
+
+	void CFenceDeferredDestroyQueue::EnqueueForFrame(std::function<void()>&& Deleter)
+	{
+		uint64 Fence = 0;
+		if (GEngine)
+		{
+			if (CGraphicPlug* Plug = GEngine->GetPlugs<CGraphicPlug>())
+			{
+				CRHIDevice* Device = Plug->GetDevice();
+				if (Device)
+				{
+					// pending 是本帧 EndDraw 将 Signal 的票；+1 确保"当前正在录制的帧"
+					// 也执行完毕（与 StaticMesh.cpp 的 DeferDestroyLODs 取法一致）。
+					Fence = Device->GetPendingFrameFenceValue() + 1;
+				}
+			}
+		}
+		Enqueue(std::move(Deleter), Fence);
+	}
+
 }

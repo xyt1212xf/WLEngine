@@ -27,6 +27,10 @@ namespace ML
 
 		bool IsEmpty();
 
+		// 便利接口：自动用"下一帧 fence 票据"登记删除（资产在当前帧仍可能被引用）。
+		// 对标 UE FDeferredCleanupInterface：等所有引用到资产的帧执行完再真正 delete。
+		void EnqueueForFrame(std::function<void()>&& Deleter);
+
 	private:
 		CFenceDeferredDestroyQueue() = default;
 		std::mutex mMutex;

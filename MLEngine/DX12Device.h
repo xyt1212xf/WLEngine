@@ -34,8 +34,16 @@ namespace ML
 		void ExecuteUploadAndWait(ID3D12GraphicsCommandList* UploadList);
 		bool initDevice(HWND hWnd);
 
-		CD3D12Adapter* GetParentAdapter() const { return mpParentAdapter; }
-		FRHIGPUMask GetGPUMask() const { return mGPUMask; }
+		CD3D12Adapter* GetParentAdapter() const
+		{
+			return mpParentAdapter;
+		}
+
+		FRHIGPUMask GetGPUMask() const
+		{
+			return mGPUMask;
+		}
+
 		// -------------------------------------------------------------------
 		// Shader-visible descriptors.
 		//
@@ -74,7 +82,16 @@ namespace ML
 		// base-color fetch until per-material sampler states arrive.
 		D3D12_GPU_DESCRIPTOR_HANDLE GetStaticSamplerGPUHandle() const;
 
-		UINT64 GetPendingFrameFenceValue() const { return mFenceValue; }
+		UINT64 GetPendingFrameFenceValue() const
+		{
+			return mFenceValue;
+		}
+
+		void SetParentAdapter(CD3D12Adapter* InAdapter)
+		{
+			mpParentAdapter = InAdapter;
+		}
+
 
 		bool IsFrameFenceComplete(UINT64 Value) const
 		{

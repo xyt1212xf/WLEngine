@@ -1,7 +1,9 @@
 ================================================================================
  MLEngine 类结构分析文档（mini-UE 目标）
  生成时间: 2026-10-13（本次为 UE 合规纠偏版）
- 最后更新: 2026-11-27（第九节: 渲染线程拆分审核问题清单 + UE5.6 对接路线）
+ 最后更新: 2026-12-16（同日三项: A2 资产延迟删除已合并(见9.3); 退出崩溃修复即
+           CLevel::Unload 接线 + 关停时序(见9.8, 用户已合并); 两个附带点(9.8末尾,
+           代码已产出待手动合并)）
  范围: 仅 MLEngine 工程（不含测试/工具工程）
  本版重点: 修复 2 处架构偏差，对齐 UE 设计纪律
            ① InputLayout 归还给 CVertexFactory (UE: FVertexFactory::GetVertexDeclaration)
@@ -9,6 +11,11 @@
            ③ 在文档中固化"设计纪律" (UE conformance rules), 防止后续回退
            ★P1-R 追加: 移除资产类型标签/UUID 字段族(UE 无之, 身份即 UClass*),
              组件注册改多态分发(引擎不认识具体组件类型)
+           ★2026-12-16 追加: A2 资产延迟删除(9.3)用户已合并——注意材质按值捕获的
+             lambda 必须写 [Mat]() mutable, 否则 SafeDelete 改不了副本、编译报错;
+             同日新增退出崩溃修复(9.8: CWorld::CleanupWorld + UnInitialise 时序);
+             另同步第九节中已落地但文档未记的状态(SkyPass 路线A / per-draw 常量 /
+             三桶 relevance / DynamicConstantRing / 灯走命令队列)——详见 9.3/9.6/9.8
 ================================================================================
 
 === 设计纪律 (UE Conformance Rules, 2026-10-13 定) ===
@@ -778,7 +785,7 @@ DX12Device 同步逻辑、灯光上传路径的审核结论。P0/P1 为必须修
     （仅关停路径，Release() 不兜底这条在飞队列）——接受。
 
 --------------------------------------------------------------------------------
-9.3  P2：proxy 持有的资产指针没有生命周期管理 —— 【未修复】
+9.3  P2：proxy 持有的资产指针没有生命周期管理 —— 【已修复 2026-12-16，用户已合并】
 --------------------------------------------------------------------------------
 位置：Scene.h:66-82  CPrimitiveSceneProxy 持 CMesh*/CMeshLODResources*/
       CVertexStreamFactory*/CMaterial* 裸指针
@@ -791,6 +798,24 @@ DX12Device 同步逻辑、灯光上传路径的审核结论。P0/P1 为必须修
   拆分前 drain 与 draw 相邻，窗口很小；现在窗口可能扩大到一整帧。
 
 修法：约定"资产销毁前先等场景清空"，或上延迟删除队列。
+
+✔方案(2026-12-16，对标 UE FScene 延迟销毁列表 + FDeferredCleanupInterface)：
+  资产分两类，缺口只在后者 ——
+  (1) GPU 资源(CMeshLODResources/VB/IB + VertexFactory)：CStaticMesh 析构已走
+      DeferDestroyLODs() → CFenceDeferredDestroyQueue(9.1 引入)，按 fence 票据
+      延迟删，已安全，无需改。
+  (2) CMaterial(持 ID3D12PipelineState)：CLevel::Unload() 里 LevelMaterials
+      仍当场 SafeDelete —— 这是唯一残留 UAF 缺口。改为投递到同一条
+      CFenceDeferredDestroyQueue，票据取 GetPendingFrameFenceValue()+1。
+  时序正确性(关键)：CFenceDeferredDestroyQueue::Flush(CompletedFence) 在
+      CRenderer::_Flush() 帧首调用(Renderer.cpp:116)，晚于 _DrawSort() 的
+      Drain(RemovePrimitive 先摘 proxy)—— 故"先摘 proxy 再删资产"的顺序
+      成立；关停时 _Draw() 末尾 FlushAndWait 兜底(Renderer.cpp:83)。
+  ✔已合并(2026-12-16)：Level.cpp::Unload 的 LevelMaterials 改投递
+      CFenceDeferredDestroyQueue，DeferredDestroyQueue.h/cpp 新增 EnqueueForFrame
+      便利接口。合并注意点：SafeDelete 宏会把指针置 nullptr，故 lambda 捕获的
+      Mat 必须 `[Mat]() mutable` 才能修改副本，否则编译报 "cannot assign"。
+  注：退出路径的兜底 FlushAndWait 属于 9.8 的关停时序修正，见 9.8。
 
 --------------------------------------------------------------------------------
 9.4  P2：其他小项 —— 【未修复】
@@ -833,6 +858,14 @@ DX12Device 同步逻辑、灯光上传路径的审核结论。P0/P1 为必须修
   （FScene/FPrimitiveSceneProxy/ENQUEUE_RENDER_COMMAND）、FSceneViewFamily/
   FEngineShowFlags、FMeshDrawCommandSortKey 打包 uint64、视锥+距离剔除、
   灯光 Proxy + GPU 打包、动态常量 ring（9.1 ✔）。
+  ★2026-12-16 同步(代码已超前于下文旧描述, 以此为准):
+    - SkyPass 路线A 已落地: EProxyBucket::Sky + EMeshPass::SkyPass
+      (Scene.h:183 / Renderer.cpp:136), 硬编码 fullscreen sky 已删除,
+      天空走普通 mesh 管线; 不再只有 opaque/translucent 两桶。
+    - per-draw 常量已替代硬编码 root constant MVP: FPerDrawConstants
+      + CDynamicConstantRing 按 batch 分配(Renderer.cpp:257),
+      即阶段 C 的 GPUScene 前置部分已提前落地。
+    - 透明/天空 relevance 分流已在 CScene::Classify/AddPrimitive 完成。
 
   【目标声明】对齐 UE 5.6 的 Nanite + Lumen + VSM。三者依赖方向 =
   Nanite → VSM → Lumen（UE 内部：VSM 页渲染主路径走 Nanite 光栅 PSO；
@@ -840,12 +873,17 @@ DX12Device 同步逻辑、灯光上传路径的审核结论。P0/P1 为必须修
   GPUScene + 间接绘制 + 延迟渲染 + RDG 式 pass 图 —— 先铺地基，再上系统。
 
   ── 阶段 A：正确性收尾（第九节剩余，先做） ───────────────────
-  A1. 灯走命令队列（9.2）：AddLight/RemoveLight/SetSkyLight/DisableSkyLight
-      全部投递 FRenderCommandQueue，LightsArrayCritical 整把锁删除
-      （代码已产出待落地）。对标：UE 灯注册本就走 ENQUEUE_RENDER_COMMAND
-  A2. 资产延迟删除队列（9.3）：挂在 FRenderCommandQueue::Drain 尾部，
-      proxy/资产销毁改投递。对标：FScene 的延迟销毁列表模式
-  A3. 9.4 小项：CBV 重设合并、vsync、注释残留、SetViewMode 线程
+  A1. 灯走命令队列（9.2）：✔已落地(2026-11-30) AddLight/RemoveLight/
+      SetSkyLight/DisableSkyLight 全投递 FRenderCommandQueue，
+      LightsArrayCritical 整把锁删除。对标：UE ENQUEUE_RENDER_COMMAND
+  A2. 资产延迟删除队列（9.3）：【已修复 2026-12-16，用户已合并】
+      ★方案与原设想有偏差: 原写"挂 FRenderCommandQueue::Drain 尾部",
+      实际复用 9.1 已有的 CFenceDeferredDestroyQueue(按 GPU fence 回收),
+      不走 Drain。原因: proxy 资产含 GPU 资源(VB/IB/PSO), 必须等 GPU
+      真正执行完引用它的帧才能 free, FRenderCommandQueue 的 Drain 时序
+      不足以保证这点; fence 队列才是 UE FDeferredCleanupInterface 对标物。
+      改动: CLevel::Unload 的 LevelMaterials 延迟删 + EnqueueForFrame 便利接口。
+  A3. 9.4 小项：CBV 重设合并、vsync、注释残留、SetViewMode 线程（未做）
 
   ── 阶段 B：RHI 抽象层 ──────────────────────────────────
   FRHICommandList / IRHICommandContext：Renderer/DX12Device 的裸 D3D12
@@ -982,4 +1020,82 @@ DX12Device 同步逻辑、灯光上传路径的审核结论。P0/P1 为必须修
     _DrawSort 灯光处理已移到取到 SceneView 之后。
     _SetupLightShaderParameters 保留 IsVisible 双检（无害，与 UE
     GatherLightsForView(bSkipVisibilityCheck=false) 语义一致）。
+================================================================================
+
+================================================================================
+9.8  2026-12-16 关停路径补全：CLevel::Unload 接线 + 删除时序
+================================================================================
+
+【状态说明】本节记录两类改动：(一)退出崩溃修复 —— 用户已合并；(二)两个附带点
+—— 代码方案已产出、用户待手动合并。行号以当前代码为准。
+
+--------------------------------------------------------------------------------
+9.8.1  退出崩溃（已修复 2026-12-16，用户已合并）
+--------------------------------------------------------------------------------
+现象：
+  退出时崩在 CDX12RHIBuffer::Release() 的 SafeRelease(mResource)，异常参数给出
+  野指针地址(如 0x000000ADC78FAF10) —— 典型的 double-delete / UAF，而非 Release
+  函数本身有错。buffer 唯一拥有者是 LOD 的 FMeshVertexBuffers，删除路径只有两条：
+    ~CLandscapeComponent → SafeDelete(LOD0) → ~CMeshLODResources → VertexBuffers.Release()
+    CStaticMesh 析构/Rebuild → DeferDestroyLODs() → 延迟队列 SafeDelete(LOD)
+
+根因（两层）：
+  (1) CLevel::Unload() 从未在退出时调用。它的唯一调用点是 CLevel::Load() 开头
+      (重载同一关卡用)，退出路径是 CEngine::UnInitialise → SafeDelete(mpWorld)
+      → ~CWorld() 只有 Scene.Release()；从不 Unload/delete PersistentLevel，
+      StreamingLevels 也无人 delete，CLevel::~CLevel() 为空。
+      → Actors / LevelMaterials / CLevelStreaming 全泄漏。
+  (2) 第一版 CleanupWorld 的调用时机错误：放在 mbRunning=false 之后、
+      SafeDelete(mpThreadPools) 之前。mbRunning=false 只让渲染线程 while 循环在
+      "下一次检查"退出，当前帧仍在跑；此时 CleanupWorld 同步 delete Actor →
+      ~CLandscapeComponent → delete buffer，与渲染线程并发；且与 DeferDestroyLODs
+      走 fence 队列、由渲染线程退出时 FlushAndWait 执行的删除路径重叠 → double-delete。
+
+✔修复（对标 UE UWorld::CleanupWorld / UEngine::DestroyWorld）：
+  - CWorld 新增 CleanupWorld()：先遍历 StreamingLevels（每个 Lv->Unload +
+    SafeDelete(Lv) + SafeDelete(Stream)），再 PersistentLevel->Unload + SafeDelete，
+    最后 bLoaded=false / LoadState=Idle / OnLoadedFunc=nullptr。
+  - CEngine::UnInitialise 时序改为：
+      1. mbRunning=false (atomic)
+      2. SafeDelete(mpThreadPools) —— join，返回时渲染线程 100% 停止；其退出前
+         执行 FlushAndWait(Renderer.cpp:83)，落地此前已投递的 LOD 删除。
+      3. mpWorld->CleanupWorld() —— 此时删 Actor/LOD/buffer 已无渲染线程并发读。
+      4. SafeDelete(mpWorld) → ~CWorld → Scene.Release() 删 proxy。
+      5. 补一次 FlushAndWait(Plug->GetDevice()) —— CleanupWorld 里 Unload 投递的
+         材质删除没有渲染线程再消费；必须趁 plug/device 还在时兜底执行。
+      6. 删 Plugs（含 device/default material），再反向 Shutdown/delete mMgrs。
+  - 接受的小缺口：CleanupWorld 在 join 之后，~CPrimitiveComponent 投递的
+    RemovePrimitive 命令不会被执行；但 Scene.Release() 会统一删所有 proxy 兜底，
+    残留在 RenderCommands 里的 lambda 随 ~CWorld 成员析构丢弃，安全。
+  - 关键纪律：Unload 里的材质删除走 CFenceDeferredDestroyQueue(9.3)，运行时
+    由渲染线程每帧 Flush 落地；关停时因渲染线程已停，必须靠上面第 5 步兜底。
+    这两条路径缺一不可。
+
+--------------------------------------------------------------------------------
+9.8.2  两个附带点（代码方案已产出，用户待手动合并）
+--------------------------------------------------------------------------------
+附带点 A —— CWorld::RemoveStreamingLevel 只 erase 泄漏（World.cpp:228）：
+  改为与 CleanupWorld 同一套顺序：命中项先 Lv->Unload() + SafeDelete(Lv)、
+  再 SafeDelete(Stream)、最后 erase + break。
+  注意：运行时调用不需要 FlushAndWait 兜底 —— 渲染线程还活着，RemovePrimitive
+  走下一帧 Drain、材质走每帧 Flush 正常落地；只有关停路径才需要 9.8.1 第 5 步。
+
+附带点 B —— CLevelStreaming::RequestUnload 空实现 + 链路未打通：
+  现状三处硬伤：RequestUnload/RequestLoad 空；AddStreamingLevel 里 Initialise
+  被注释(World.cpp:223)，LevelName/FilePath 从没设置 → 按名字的 Remove/
+  GetStreamingLevel 永远匹配不到；CLevelStreaming::Level 从没创建、恒为 nullptr。
+  UE5 对标：ULevelStreaming::RequestUnload() 只 SetShouldBeLoaded(false)，
+  真正卸载由 UWorld::UpdateLevelStreaming() 状态机驱动。补最小版本：
+    - LevelStreaming.h 加 Initialise(Name,Path) / SetShouldBeLoaded /
+      SetState / SetLevel / ShouldBeLoaded。
+    - RequestUnload：置 bShouldBeLoaded=false，若 State 为 Loaded/Loading 则
+      置 Unloading（只发请求，不直接卸载）。
+    - World.h 私有加 UpdateLevelStreaming()；World.cpp 实现：遍历 StreamingLevels，
+      对 Unloading 项 Lv->Unload + SafeDelete(Lv) + Stream->SetLevel(nullptr)
+      (关键：delete 后必须清指针，否则下帧悬空) + SetState(Unloaded)。
+    - CWorld::Tick 在遍历 StreamingLevels 做 Actor Tick 之前插 UpdateLevelStreaming()。
+    - AddStreamingLevel 的注释行换成 LevelStreaming->Initialise(LevelName, FilePath)。
+  偏差声明：UE 是异步卸载 + GC，这里同步 delete；但职责边界保持一致 —— 请求在
+  CLevelStreaming、执行在 CWorld，没有把卸载逻辑塞进 RequestUnload。
+  代码见本次对话输出，用户手动合并后本节方可标【已修复】。
 ================================================================================

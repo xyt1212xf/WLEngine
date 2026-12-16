@@ -22,6 +22,7 @@
 #include "Vector.h"
 #include "LandscapeProxy.h"
 #include "CameraComponent.h"
+#include "DeferredDestroyQueue.h"
 
 namespace ML
 {
@@ -824,7 +825,11 @@ namespace ML
 		// they die with it - after the components that referenced them.
 		for (auto& Pair : LevelMaterials)
 		{
-			SafeDelete(Pair.second);
+			CMaterial* Mat = Pair.second;
+			CFenceDeferredDestroyQueue::Get().EnqueueForFrame([Mat]() mutable
+				{
+					SafeDelete(Mat);
+				});
 		}
 		LevelMaterials.clear();
 

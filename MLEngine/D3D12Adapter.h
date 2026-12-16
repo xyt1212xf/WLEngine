@@ -16,6 +16,9 @@ namespace ML
 			return GPUIndex < mDevices.size() ? mDevices[GPUIndex] : nullptr;
 		}
 
+		void AddDevice(CDX12RHIDevice* InDevice);
+
+
 	private:
 		std::vector<CDX12RHIDevice*> mDevices;
 	};

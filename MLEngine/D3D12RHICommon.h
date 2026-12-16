@@ -13,14 +13,27 @@ namespace ML
 	public:
 		using MaskType = uint32;
 		constexpr FRHIGPUMask() = default;
-		constexpr explicit FRHIGPUMask(MaskType InMask) : mMask(InMask) {}
-		static constexpr FRHIGPUMask None() { return FRHIGPUMask(0u); }
-		static constexpr FRHIGPUMask All()  { return FRHIGPUMask(~0u); }
-		static constexpr FRHIGPUMask GPU0() { return FRHIGPUMask(1u); }
-
-		static constexpr FRHIGPUMask FromIndex(uint32_t InIndex)
+		constexpr explicit FRHIGPUMask(MaskType InMask) : mMask(InMask)
 		{
-			return FRHIGPUMask(MaskType(1u) << InIndex);
+		}
+
+		static constexpr FRHIGPUMask None()
+		{
+			return FRHIGPUMask(0u);
+		}
+		static constexpr FRHIGPUMask All()
+		{
+			return FRHIGPUMask(~0u);
+		}
+		static constexpr FRHIGPUMask GPU0()
+		{
+			return FRHIGPUMask(1u);
+		}
+
+		static constexpr FRHIGPUMask FromIndex(uint32 InIndex)
+		{
+			assert(InIndex < 32);
+			return FRHIGPUMask(1u << InIndex);
 		}
 
 		constexpr bool Overlaps(FRHIGPUMask Other) const { return (mMask & Other.mMask) != 0u; }
@@ -38,7 +51,10 @@ namespace ML
 			}
 			return 0u;
 		}
-		constexpr MaskType ToMask() const { return mMask; }
+		constexpr MaskType ToMask() const
+		{
+			return mMask;
+		}	
 
 	private:
 		MaskType mMask = 0u;
@@ -68,12 +84,25 @@ namespace ML
 	public:
 		CD3D12SingleNodeGPUObject(CD3D12Adapter* InParentAdapter,
 			const FRHIGPUMask& InGPUMask = FRHIGPUMask::GPU0())
-			: CD3D12GPUObject(InParentAdapter)
-			, mGPUMask(InGPUMask) {}
+		: CD3D12GPUObject(InParentAdapter)
+		, mGPUMask(InGPUMask)
+		{
+		}
 
-		const FRHIGPUMask& GetGPUMask() const { return mGPUMask; }
-		void SetGPUMask(const FRHIGPUMask& InGPUMask) { mGPUMask = InGPUMask; }
-		bool IsInGPUMask(const FRHIGPUMask& InGPUMask) const { return mGPUMask.Overlaps(InGPUMask); }
+		const FRHIGPUMask& GetGPUMask() const
+		{
+			return mGPUMask;
+		}
+
+		void SetGPUMask(const FRHIGPUMask& InGPUMask)
+		{
+			mGPUMask = InGPUMask;
+		}
+
+		bool IsInGPUMask(const FRHIGPUMask& InGPUMask) const
+		{
+			return mGPUMask.Overlaps(InGPUMask);
+		}
 
 	private:
 		FRHIGPUMask mGPUMask;

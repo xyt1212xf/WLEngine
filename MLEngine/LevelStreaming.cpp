@@ -1,4 +1,4 @@
-#include "LevelStreaming.h"
+﻿#include "LevelStreaming.h"
 namespace ML
 {
 
@@ -24,7 +24,11 @@ namespace ML
 
 	void CLevelStreaming::RequestUnload()
 	{
-
+		SetShouldBeLoaded(false);
+		if (State == EStreamingState::Loaded || State == EStreamingState::Loading)
+		{
+			SetState(EStreamingState::Unloading);
+		}
 	}
 
 }

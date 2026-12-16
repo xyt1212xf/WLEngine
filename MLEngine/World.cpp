@@ -49,7 +49,7 @@ namespace ML
 
 	CActor* CWorld::SpawnActor(const std::string& ClassName, const std::string& Name)
 	{
-		if (nullptr == PersistentLevel)
+		if (nullptr == mPersistentLevel)
 		{
 			return nullptr;
 		}
@@ -58,7 +58,7 @@ namespace ML
 		{
 			return nullptr;
 		}
-		PersistentLevel->AddActor(Actor);                      
+		mPersistentLevel->AddActor(Actor);                      
 
 		
 		Actor->BeginPlay();
@@ -70,6 +70,36 @@ namespace ML
 			}
 		}
 		return Actor;
+	}
+
+	void CWorld::CleanupWorld()
+	{
+		// UE: UWorld::CleanupWorld —— streaming levels 先走，persistent level 后走。
+		for (CLevelStreaming* Stream : StreamingLevels)
+		{
+			if (nullptr == Stream)
+			{
+				continue;
+			}
+			if (CLevel* Lv = Stream->GetLevel())
+			{
+				Lv->Unload();
+				SafeDelete(Lv);
+			}
+			SafeDelete(Stream);
+		}
+		StreamingLevels.clear();
+
+		// UE: PersistentLevel->DestroyLevelActors()
+		if (mPersistentLevel)
+		{
+			mPersistentLevel->Unload();   // delete Actor → ~CPrimitiveComponent 投递 RemovePrimitive
+			SafeDelete(mPersistentLevel); // SafeDelete 内部已置 nullptr
+		}
+
+		bLoaded = false;
+		LoadState = EWorldLoadState::Idle;
+		OnLoadedFunc = nullptr;
 	}
 
 	// UE counterpart: UWorld loads the map package and takes ownership of the
@@ -85,15 +115,15 @@ namespace ML
 			return;
 		}
 
-		if (nullptr == PersistentLevel)
+		if (nullptr == mPersistentLevel)
 		{
-			PersistentLevel = new CLevel();
+			mPersistentLevel = new CLevel();
 		}
 
 		// Streaming levels are UWorld data, but they are declared in the same map
 		// package, so CLevel::Load hands them back instead of storing them.
 		std::vector<FStreamingLevelDesc> StreamingDescs;
-		if (!PersistentLevel->Load(PendingFilePath, &StreamingDescs))
+		if (!mPersistentLevel->Load(PendingFilePath, &StreamingDescs))
 		{
 			OutputDebugStringA(("CWorld::LoadPersistentLevel: failed to load " + PendingFilePath + "\n").c_str());
 			LoadState = EWorldLoadState::Failed;
@@ -102,9 +132,9 @@ namespace ML
 
 		// UE: the world is named after the map it was loaded from.
 		// Name lives on CObject, so it goes through SetName.
-		if (!PersistentLevel->GetName().empty())
+		if (!mPersistentLevel->GetName().empty())
 		{
-			SetName(PersistentLevel->GetName());
+			SetName(mPersistentLevel->GetName());
 		}
 
 		LoadState = EWorldLoadState::BuildingActors;
@@ -150,9 +180,9 @@ namespace ML
 
 	void CWorld::Tick(float deltaSeconds)
 	{
-		if (PersistentLevel)
+		if (mPersistentLevel)
 		{
-			for (CActor* Actor : PersistentLevel->GetActors())
+			for (CActor* Actor : mPersistentLevel->GetActors())
 			{
 				if (Actor && Actor->CanTick())
 				{
@@ -166,6 +196,7 @@ namespace ML
 				}
 			}
 		}
+		UpdateLevelStreaming();
 		for (CLevelStreaming* Stream : StreamingLevels)
 		{
 			if (Stream && Stream->IsLoaded())
@@ -190,7 +221,7 @@ namespace ML
 	CLevelStreaming* CWorld::AddStreamingLevel(const std::string& LevelName, const std::string& FilePath)
 	{
 		CLevelStreaming* LevelStreaming = new CLevelStreaming();
-        //LevelStreaming->Initialise(LevelName, FilePath);
+        LevelStreaming->Initialise(LevelName, FilePath);
         StreamingLevels.push_back(LevelStreaming);
         return LevelStreaming;
 	}
@@ -199,11 +230,19 @@ namespace ML
 	{
 		for (auto iter = StreamingLevels.begin(); iter != StreamingLevels.end(); ++iter)
 		{
-			if ((*iter)->GetLevelName() == LevelName)
+			CLevelStreaming* Stream = *iter;
+			if (nullptr == Stream || Stream->GetLevelName() != LevelName)
 			{
-				StreamingLevels.erase(iter);
-				break;
-			}		
+				continue;
+			}
+			if (CLevel* Lv = Stream->GetLevel())
+			{
+				Lv->Unload();
+				SafeDelete(Lv);
+			}
+			SafeDelete(Stream);
+			StreamingLevels.erase(iter);
+			break;
 		}
 	}
 
@@ -221,13 +260,13 @@ namespace ML
 
 	void CWorld::CalcViewFamily(FSceneViewFamily& InOutFamily) const
 	{
-		if (nullptr == PersistentLevel || EWorldLoadState::Ready != LoadState.load())
+		if (nullptr == mPersistentLevel || EWorldLoadState::Ready != LoadState.load())
 		{
 			return;
 		}
 		const SWindowConfig* pCfg = GEngine->GetPlatform().getWindowConfigPtr();
 		const float Aspect = (float)pCfg->nWidth / (float)pCfg->nHeight;
-		for (CActor* Actor : PersistentLevel->GetActors())
+		for (CActor* Actor : mPersistentLevel->GetActors())
 		{
 			if (nullptr == Actor)
 			{
@@ -270,11 +309,11 @@ namespace ML
 
 	void CWorld::InitActorsForPlay()
 	{
-		if (!PersistentLevel)
+		if (!mPersistentLevel)
 		{
 			return;
 		}
-		for (CActor* Actor : PersistentLevel->GetActors())
+		for (CActor* Actor : mPersistentLevel->GetActors())
 		{
 			if (nullptr == Actor)
 			{
@@ -301,6 +340,25 @@ namespace ML
 	void CWorld::UploadGPUResources()
 	{
 
+	}
+
+	void CWorld::UpdateLevelStreaming()
+	{
+		for (CLevelStreaming* Stream : StreamingLevels)
+		{
+			if (nullptr == Stream || Stream->GetState() != EStreamingState::Unloading)
+			{
+				continue;
+			}
+			// UE: UWorld::UpdateLevelStreaming 对 Unloading 的 level 做卸载。
+			if (CLevel* Lv = Stream->GetLevel())
+			{
+				Lv->Unload();
+				SafeDelete(Lv);
+				Stream->SetLevel(nullptr);   // 关键：delete 后必须清，否则下帧悬空
+			}
+			Stream->SetState(EStreamingState::Unloaded);
+		}
 	}
 
 }

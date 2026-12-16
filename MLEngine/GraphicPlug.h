@@ -6,6 +6,8 @@ namespace ML
 	class CRenderer;
 	class CMaterial;
 	class CStaticVertexFactory;
+	class CD3D12Adapter;
+
 	class MLENGINE_API CGraphicPlug : public CPlug
 	{
 	public:
@@ -27,5 +29,6 @@ namespace ML
 		CRHIDevice*	mpDeviceBase = nullptr;
 		CRenderer*		mpRenderer = nullptr;
 		CMaterial*		mpDefaultMaterial = nullptr;
+		CD3D12Adapter* mpAdapter = nullptr;
 	};
 }

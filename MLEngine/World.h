@@ -40,9 +40,11 @@ namespace ML
 		CScene& GetScene() { return Scene; }
 
 		// 主关卡
-		CLevel* GetPersistentLevel() const { return PersistentLevel; }
+		CLevel* GetPersistentLevel() const { return mPersistentLevel; }
 
 		CActor* SpawnActor(const std::string& ClassName, const std::string& Name);
+
+		void CleanupWorld();
 
 		void Update(float DeltaTime);
 
@@ -90,6 +92,7 @@ namespace ML
 		void LoadPersistentLevel();
 		void InitActorsForPlay();
 		void UploadGPUResources();
+		void UpdateLevelStreaming();
 
 	private:
 		std::string PendingFilePath = "";
@@ -97,7 +100,7 @@ namespace ML
 		bool bVisible = false;
 
 		CGameMode* GameMode = nullptr;
-		CLevel* PersistentLevel = nullptr;
+		CLevel* mPersistentLevel = nullptr;
 		std::vector<CLevelStreaming*> StreamingLevels;
 
 		// UE: 异步加载状态标志。worker 线程（LoadAsync）写、主线程每帧读

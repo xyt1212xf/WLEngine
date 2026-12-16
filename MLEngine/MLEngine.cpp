@@ -7,20 +7,8 @@
 #include "TimerClock.h"
 #include "World.h"
 #include "ScriptPlug.h"
+#include "DeferredDestroyQueue.h"
 
-//#include "GameController.h"
-//#include "SceneController.h"
-//#include "CameraController.h"
-//#include "DefMemory.h"
-//#include "BehaviorTree.h"
-//#include "GameplayHeader.h"
-//#include "GameplayTagsManager.h"
-//#include "UnrealMemory.h"
-//#include "GCObjectMgr.h"
-
-//#ifdef TERRAIN_EDIT
-//#include "VoxelTerrainEditor.h"
-//#endif
 
 namespace ML
 {
@@ -118,8 +106,26 @@ namespace ML
 		//      FScene / 渲染命令队列，删除是安全的。
 		// 也就是说"等待渲染线程"这件事由线程池的 join 负责，不需要额外的忙等。
 		mbRunning.store(false, std::memory_order_release);
+
+		// 2) join：这一步返回后，渲染线程 100% 停止。
 		SafeDelete(mpThreadPools);
+		// UE: UEngine::DestroyWorld → UWorld::CleanupWorld。
+		// 必须在 join 之后：此时渲染线程已 100% 停止，Unload 同步删除
+		// Actor/LOD/buffer 才不会与渲染线程并发（放 join 之前正是上次
+		// buffer double-delete 崩溃的根因）。材质删除靠下面第 5 步的
+		// FlushAndWait 兜底 —— 此时已无渲染线程每帧 Flush。
+		if (mpWorld)
+		{
+			mpWorld->CleanupWorld();
+		}
 		SafeDelete(mpWorld);
+		// 4) CleanupWorld 投递的材质删除没有渲染线程再 Flush，这里兜底一次。
+		//    Device 还活着（plug 在后面才删）。
+		if (CGraphicPlug* Plug = GetPlugs<CGraphicPlug>())
+		{
+			CFenceDeferredDestroyQueue::Get().FlushAndWait(Plug->GetDevice());
+		}
+
 		// Tear down plugs first (graphic plug still owns device + DefaultMaterial references).
 		for (CPlug* plug : mPlugs)
 		{

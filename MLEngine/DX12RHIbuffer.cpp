@@ -139,7 +139,7 @@ namespace ML
 						&UploadResDesc,
 						D3D12_RESOURCE_STATE_GENERIC_READ,
 						nullptr,
-						IID_PPV_ARGS(&UploadBuffer)
+						IID_PPV_ARGS(&mUploadBuffer)
 					);
 					if (FAILED(hr))
 					{
@@ -148,7 +148,7 @@ namespace ML
 					}
 
 					// 3. 映射并拷贝数据
-					hr = UploadBuffer->Map(0, nullptr, &MappedData);
+					hr = mUploadBuffer->Map(0, nullptr, &MappedData);
 					if (FAILED(hr))
 					{
 						Release();
@@ -156,7 +156,7 @@ namespace ML
 					}
 
 					memcpy(MappedData, InitData, mDataSize);
-					UploadBuffer->Unmap(0, nullptr);
+					mUploadBuffer->Unmap(0, nullptr);
 					MappedData = nullptr;
 
 					// 4. 从上传堆拷贝到默认堆：用专用的临时 command list 录制，
@@ -172,7 +172,7 @@ namespace ML
 						return false;
 					}
 
-					UploadList->CopyBufferRegion(mResource, 0, UploadBuffer, 0, mDataSize);
+					UploadList->CopyBufferRegion(mResource, 0, mUploadBuffer, 0, mDataSize);
 
 					// 5. 资源屏障：默认堆从 COPY_DEST 到 GENERIC_READ
 					D3D12_RESOURCE_BARRIER Barrier = {};
@@ -190,7 +190,7 @@ namespace ML
 					UploadAllocator->Release();
 
 					// GPU 拷贝已确认完成，上传堆可以立即释放
-					SafeRelease(UploadBuffer);
+					SafeRelease(mUploadBuffer);
 				}
 				return true;
 			}
@@ -202,9 +202,9 @@ namespace ML
 	{
 		if (MappedData)
 		{
-			if (UploadBuffer)
+			if (mUploadBuffer)
 			{
-				UploadBuffer->Unmap(0, nullptr);
+				mUploadBuffer->Unmap(0, nullptr);
 			}
 			// Constant 缓冲区的 Resource 是常驻映射的，析构前要解掉
 			if (mType == EBufferType::Constant && mResource)
@@ -214,7 +214,7 @@ namespace ML
 			MappedData = nullptr;
 		}
 
-		SafeRelease(UploadBuffer);
+		SafeRelease(mUploadBuffer);
 		SafeRelease(mResource);
 		mDataSize = 0;
 		mStride = 0;

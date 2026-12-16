@@ -8,7 +8,8 @@
 #include "MaterialMgr.h"
 #include "Material.h"
 #include "SolidColorShader.h"
-
+#include "D3D12Adapter.h"
+#include "DX12Device.h"
 namespace ML
 {
 
@@ -36,10 +37,14 @@ namespace ML
 		}
 
 		mpDeviceBase = new CRHIDevice;
+		mpAdapter = new CD3D12Adapter;
+		mpDeviceBase->SetParentAdapter(mpAdapter);
+		mpAdapter->AddDevice(mpDeviceBase);
 		if (!mpDeviceBase->initDevice(GEngine->GetPlatform().getMainWnd()))
 		{
 			OutputDebugStringA("CGraphicPlug::Initialise: D3D12 device creation failed\n");
 			SafeDelete(mpDeviceBase);
+			SafeDelete(mpAdapter);
 			return false;
 		}
 
@@ -55,6 +60,7 @@ namespace ML
 		SafeDelete(mpRenderer);
 		SafeDelete(mpDefaultMaterial);
 		CGlobalShaderMap::DestroyGlobalShaders();
+		SafeDelete(mpAdapter);
 		SafeDelete(mpDeviceBase);
 		return true;
 	}

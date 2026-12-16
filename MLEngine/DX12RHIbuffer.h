@@ -30,7 +30,7 @@ namespace ML
 		void* GetMappedData() const { return MappedData; }
 
 		ID3D12Resource* GetResource() const { return mResource; }
-		ID3D12Resource* GetUploadBuffer() const { return UploadBuffer; }
+		ID3D12Resource* GetUploadBuffer() const { return mUploadBuffer; }
 
 	protected:
 		uint32 mDataSize = 0;
@@ -42,7 +42,7 @@ namespace ML
 		D3D12_CONSTANT_BUFFER_VIEW_DESC ViewDesc = {};
 
 		ID3D12Resource* mResource = nullptr;
-		ID3D12Resource* UploadBuffer = nullptr;
+		ID3D12Resource* mUploadBuffer = nullptr;
 		void* MappedData = nullptr;
 
 		EBufferType mType = EBufferType::Vertex;

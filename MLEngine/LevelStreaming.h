@@ -39,6 +39,32 @@ namespace ML
 			return EStreamingState::Loaded == State;
 		}
 
+		void Initialise(const std::string& InName, const std::string& InPath)
+		{
+			LevelName = InName;
+			FilePath = InPath;
+		}
+
+		void SetShouldBeLoaded(bool bIn)
+		{
+			bShouldBeLoaded = bIn;
+		}
+
+		void SetState(EStreamingState InState)
+		{
+			State = InState;
+		}
+
+		void SetLevel(CLevel* InLevel)
+		{
+			Level = InLevel;
+		}
+
+		bool ShouldBeLoaded() const
+		{
+			return bShouldBeLoaded;
+		}
+
     private:
 		EStreamingState State = EStreamingState::Unloaded;
 		std::string LevelName;     // 关联的关卡名
