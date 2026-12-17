@@ -20,20 +20,53 @@ namespace ML
     public:	
         CLevelStreaming();
         virtual ~CLevelStreaming();
+
 		void Update(float DeltaTime);
-		void SetOnLoadedCallback(FOnLevelLoaded Callback) { OnLoaded = Callback; }
+
+		void SetOnLoadedCallback(FOnLevelLoaded Callback)
+		{
+			OnLoaded = Callback;
+		}
+
 		void RequestLoad();
+
 		void RequestUnload();
 		
-		EStreamingState GetState() const { return State; }
-		CLevel* GetLevel() const { return Level; }
-		std::string GetLevelName() const { return LevelName; }
+		EStreamingState GetState() const
+		{
+			return State;
+		}
+
+		CLevel* GetLevel() const
+		{
+			return Level;
+		}
+
+		std::string GetLevelName() const
+		{
+			return LevelName;
+		}
+
+		std::string GetFilePath() const
+		{
+			return FilePath; 
+		}   
 		// Allows std::find on a std::vector<CLevelStreaming*> with a std::string key:
 		//     std::find(vec.begin(), vec.end(), std::string("Foo"))
 		// dereferences to CLevelStreaming&, so this member == takes effect.
-		bool operator==(const std::string& OtherLevelName) const { return LevelName == OtherLevelName; }
-		void SetLoadDistance(float Distance ) { mLoadDistance = Distance;}
-		float GetLoadDistance() const {return mLoadDistance;}
+		bool operator==(const std::string& OtherLevelName) const
+		{
+			return LevelName == OtherLevelName;
+		}
+
+		void SetLoadDistance(float Distance )
+		{
+			mLoadDistance = Distance;
+		}
+		float GetLoadDistance() const
+		{
+			return mLoadDistance;
+		}
 		bool IsLoaded() 
 		{
 			return EStreamingState::Loaded == State;

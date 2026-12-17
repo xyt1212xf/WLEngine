@@ -1,0 +1,109 @@
+--================================================================================
+-- SubLevel.me  —  子关卡数据（对标 UE 里被 ULevelStreaming 加载的 ULevel）
+--
+-- 由 DefaultLevel.me 的 StreamingLevels 表登记：
+--     { Name = "SubLevel", Path = "Resource/Level/SubLevel.me" }
+-- 格式与 DefaultLevel.me 完全一致：CLevel::Load 在沙箱 lua_State 里 dofile，
+-- 取返回的 table，读完即 lua_close，不接触游戏逻辑 VM。
+--
+-- 这里只放几个最简单的程序化几何体 Actor，用来验证流送关卡能被解析/挂载。
+--================================================================================
+
+return {
+    Name = "SubLevel",
+
+    -- 本关卡内联材质（OverrideMaterials 按名字在这里找，找不到才回全局 "Default"）。
+    Materials = {
+        {
+            Name    = "SubCubeMat",
+            VS      = "CTexturedVS",
+            PS      = "CTexturedPS",
+            Texture = "Resource/Texture/grass_top.png",
+        },
+    },
+
+    Actors = {
+        {
+            Name   = "SubCube_01",
+            Label  = "子关卡立方体1",
+            Class  = "Actor",
+            Tick   = false,
+
+            Transform = {
+                Location = { -6, 0, 5 },
+                Rotation = { 0, 0, 0 },
+                Scale    = { 1, 1, 1 },
+            },
+
+            Components = {
+                {
+                    Type    = "StaticMesh",
+                    Visible = true,
+                    Mesh = {
+                        Source      = "Procedural",
+                        Shape       = "Cube",
+                        Center      = { 0, 0, 0 },
+                        HalfExtents = { 1, 1, 1 },
+                    },
+                    OverrideMaterials = { "SubCubeMat" },
+                },
+            },
+        },
+
+        {
+            Name   = "SubCube_02",
+            Label  = "子关卡立方体2",
+            Class  = "Actor",
+            Tick   = false,
+
+            Transform = {
+                Location = { 6, 0, 5 },
+                Rotation = { 0, 45, 0 },
+                Scale    = { 1, 1, 1 },
+            },
+
+            Components = {
+                {
+                    Type    = "StaticMesh",
+                    Visible = true,
+                    Mesh = {
+                        Source      = "Procedural",
+                        Shape       = "Cube",
+                        Center      = { 0, 0, 0 },
+                        HalfExtents = { 1, 1, 1 },
+                    },
+                    OverrideMaterials = { "SubCubeMat" },
+                },
+            },
+        },
+
+        {
+            Name   = "SubSphere_01",
+            Label  = "子关卡球体",
+            Class  = "Actor",
+            Tick   = false,
+
+            Transform = {
+                Location = { 0, 0, 8 },
+                Rotation = { 0, 0, 0 },
+                Scale    = { 1, 1, 1 },
+            },
+
+            Components = {
+                {
+                    Type    = "StaticMesh",
+                    Visible = true,
+                    Mesh = {
+                        Source = "Procedural",
+                        Shape  = "Sphere",
+                        Center = { 0, 0, 0 },
+                        Radius = 1.5,
+                        Slices = 24,
+                        Stacks = 16,
+                    },
+                    OverrideMaterials = { "SubCubeMat" },
+                },
+            },
+        },
+    },
+}

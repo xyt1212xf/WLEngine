@@ -19,7 +19,11 @@ namespace ML
 
 	void CLevelStreaming::RequestLoad()
 	{
-
+		SetShouldBeLoaded(true);
+		if (EStreamingState::Unloaded == State)
+		{
+			SetState(EStreamingState::Loading);
+		}
 	}
 
 	void CLevelStreaming::RequestUnload()

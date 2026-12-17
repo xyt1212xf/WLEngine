@@ -142,7 +142,12 @@ namespace ML
 		// UE: UWorld::StreamingLevels (ULevelStreaming) - registered, not loaded here.
 		for (const FStreamingLevelDesc& Desc : StreamingDescs)
 		{
-			AddStreamingLevel(Desc.Name, Desc.Path);
+			CLevelStreaming* Stream = AddStreamingLevel(Desc.Name, Desc.Path);
+			if (Stream)
+			{
+				// UE: bShouldBeLoaded = true；真正加载在 UpdateLevelStreaming 里做
+				Stream->RequestLoad();
+			}
 		}
 	}
 
@@ -346,18 +351,60 @@ namespace ML
 	{
 		for (CLevelStreaming* Stream : StreamingLevels)
 		{
-			if (nullptr == Stream || Stream->GetState() != EStreamingState::Unloading)
+			if (nullptr == Stream)
 			{
 				continue;
 			}
-			// UE: UWorld::UpdateLevelStreaming 对 Unloading 的 level 做卸载。
-			if (CLevel* Lv = Stream->GetLevel())
+
+			const EStreamingState State = Stream->GetState();
+			// UE: UWorld::UpdateLevelStreaming —— Loading 状态做真正的加载。
+			// 在游戏线程同步加载：CLevel::Load 解析 .me 建出 Actor/Component，
+			// 随后必须逐个 BeginPlay + RegisterComponentWithWorld，图元才会进 FScene。
+			if (EStreamingState::Loading == State && Stream->ShouldBeLoaded())
 			{
-				Lv->Unload();
-				SafeDelete(Lv);
-				Stream->SetLevel(nullptr);   // 关键：delete 后必须清，否则下帧悬空
+				CLevel* Lv = Stream->GetLevel();
+				if (nullptr == Lv)
+				{
+					Lv = new CLevel();
+					if (!Lv->Load(Stream->GetFilePath()))
+					{
+						SafeDelete(Lv);
+						Stream->SetShouldBeLoaded(false);
+						Stream->SetState(EStreamingState::Unloaded);  // 失败不每帧重试
+						continue;
+					}
+					Stream->SetLevel(Lv);
+					// 与 InitActorsForPlay 一致：Actor 进场景的正确姿势
+					for (CActor* Actor : Lv->GetActors())
+					{
+						if (nullptr == Actor)
+						{
+							continue;
+						}
+						Actor->BeginPlay();
+						for (CComponent* Comp : Actor->GetComponents())
+						{
+							if (Comp)
+							{
+								Comp->RegisterComponentWithWorld(this);
+							}
+						}
+					}
+					Stream->SetState(EStreamingState::Loaded);
+					continue;
+				}
+				// UE: 对 Unloading 的 level 做卸载
+				if (EStreamingState::Unloading == State)
+				{
+					if (CLevel* UnLoadLv = Stream->GetLevel())
+					{
+						UnLoadLv->Unload();
+						SafeDelete(UnLoadLv);
+						Stream->SetLevel(nullptr);   // delete 后必须清，否则悬空
+					}
+					Stream->SetState(EStreamingState::Unloaded);
+				}
 			}
-			Stream->SetState(EStreamingState::Unloaded);
 		}
 	}
 
