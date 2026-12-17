@@ -197,7 +197,7 @@ namespace ML
 				mMouseX = e.mouseX;
 				mMouseY = e.mouseY;
 
-				mYaw -= dx * mMouseSensitivity;
+				mYaw += dx * mMouseSensitivity;
 				mPitch -= dy * mMouseSensitivity;
 
 				// 限制俯仰，避免翻转（对标 WL 的 yValue clamp）。

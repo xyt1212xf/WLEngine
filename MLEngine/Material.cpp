@@ -233,7 +233,7 @@ namespace ML
 		// Create the PSO. This is where a material creates GPU resources.
 		CPipelineState* PSO = new CPipelineState();
 		if (!PSO->Create(mVertexShader, mPixelShader, InputLayout, DefaultDepthFormat, RootSigDesc,
-						 bWireframe, BlendMode, Pass, bTwoSided))
+						 bWireframe, BlendMode, Pass, cullMode))
 		{
 			OutputDebugStringA(("CMaterial::CreatePipelineState: PSO creation failed for " + mVSName + " / " + mPSName + "\n").c_str());
 			SafeDelete(PSO);

@@ -244,7 +244,7 @@ namespace ML
 									bool bWireframe /*= false*/,
 									EBlendMode InBlendMode /*= EBlendMode::BLEND_Opaque*/,
 									EMeshPass InPass /*= EMeshPass::BasePass*/,
-									bool bTwoSided /*= false*/)
+									D3D12_CULL_MODE CullMode /*= false*/)
 	{
 		Release();
 
@@ -273,7 +273,7 @@ namespace ML
 		// UE: the fill mode is part of the PSO, driven by the view family's
 		// EngineShowFlags.Wireframe (a draw-mode override, not a material property).
 		PSODesc.RasterizerState.FillMode				= bWireframe ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
-		PSODesc.RasterizerState.CullMode				= bTwoSided ? D3D12_CULL_MODE_NONE : D3D12_CULL_MODE_BACK;
+		PSODesc.RasterizerState.CullMode				= static_cast<D3D12_CULL_MODE>(CullMode);
 		PSODesc.RasterizerState.FrontCounterClockwise	= TRUE;
 		PSODesc.RasterizerState.DepthClipEnable			= TRUE;
 

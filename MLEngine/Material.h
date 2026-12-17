@@ -149,13 +149,13 @@ namespace ML
 		void SetUsedAsSky(bool bInUsedAsSky) { bUsedAsSky = bInUsedAsSky; }
 		bool IsSky() const { return bUsedAsSky; }
 	
-		void SetTwoSided(bool bInTwoSided) { bTwoSided = bInTwoSided; }
-		bool IsTwoSided() const { return bTwoSided; }
+		void SetCullMode(D3D12_CULL_MODE mode) { cullMode = mode; }
+		D3D12_CULL_MODE getCullMode() const { return cullMode; }
 
 	private:
 		bool			bUsedAsSky = false;   // UE: "IsSky"
-		bool			bTwoSided = false;   // UE: UMaterial::bTwoSided
 		bool			bUsesBaseColorTexture = false;
+		D3D12_CULL_MODE	cullMode = D3D12_CULL_MODE_NONE;   // UE: UMaterial::bTwoSided
 
 		uint32        LayerCount = 0;        // 
 		std::string   mVSName;

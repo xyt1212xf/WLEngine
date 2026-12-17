@@ -261,16 +261,16 @@ namespace ML
 				}
 
 				bool bSky = false;
-				bool bTwoSided = false;
+				D3D12_CULL_MODE cullMode = D3D12_CULL_MODE_NONE;
 
 				if (TryGetField(L, EntryIdx, "IsSky"))
 				{
 					bSky = 0 != lua_toboolean(L, -1);
 					lua_pop(L, 1);
 				}
-				if (TryGetField(L, EntryIdx, "TwoSided"))
+				if (TryGetField(L, EntryIdx, "CullMode"))
 				{
-					bTwoSided = 0 != lua_toboolean(L, -1);
+					cullMode = static_cast<D3D12_CULL_MODE>(lua_tointeger(L, -1));
 					lua_pop(L, 1);
 				}
 
@@ -279,7 +279,7 @@ namespace ML
 				Material->SetShaders(VSName, PSName);
 				Material->SetBlendMode(ParseBlendMode(L, EntryIdx));
 				Material->SetUsedAsSky(bSky);        
-				Material->SetTwoSided(bTwoSided);    
+				Material->SetCullMode(cullMode);    
 				std::vector<std::string> LayerPaths;
 
 				if (TryGetField(L, EntryIdx, "Layers"))

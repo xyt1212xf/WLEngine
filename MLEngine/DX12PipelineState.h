@@ -117,13 +117,28 @@ namespace ML
 			bool bWireframe = false,
 			EBlendMode InBlendMode = EBlendMode::BLEND_Opaque,
 			EMeshPass InPass = EMeshPass::BasePass,
-			bool bTwoSided = false);
+			D3D12_CULL_MODE CullMode = D3D12_CULL_MODE::D3D12_CULL_MODE_NONE );
 		void Release();
 
-		ID3D12RootSignature* GetRootSignature() const { return mpRootSignature; }
-		ID3D12PipelineState* GetPipelineState() const { return mpPipelineState; }
-		bool IsValid() const { return mpPipelineState != nullptr; }
-		const FRootSignatureSlots& GetRootSlots() const { return mRootSlots; }
+		ID3D12RootSignature* GetRootSignature() const
+		{
+			return mpRootSignature;
+		}
+
+		ID3D12PipelineState* GetPipelineState() const
+		{
+			return mpPipelineState;
+		}
+
+		bool IsValid() const
+		{
+			return mpPipelineState != nullptr;
+		}
+
+		const FRootSignatureSlots& GetRootSlots() const
+		{
+			return mRootSlots;
+		}
 
 	private:
 		// Owned by FRootSignatureCache, not by this PSO (a root signature is shared
