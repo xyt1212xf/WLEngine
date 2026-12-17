@@ -106,7 +106,7 @@ namespace ML
 		return nullptr;
 	}
 
-	CPipelineState* CMaterial::GetPipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe/*=false*/, EMeshPass Pass /*= EMeshPass::BasePass*/)
+	CPipelineState* CMaterial::GetPipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe/*=false*/, CULL_MODE cullmode/*=CULL_MODE_NONE*/, EMeshPass Pass /*= EMeshPass::BasePass*/)
 	{
 		const std::vector<D3D12_INPUT_ELEMENT_DESC>* LayoutPtr = SelectInputLayout(InVertexFactory);
 		if (nullptr == LayoutPtr)
@@ -115,15 +115,15 @@ namespace ML
 		}
 
 		const uint64 LayoutKey = HashInputLayout(*LayoutPtr);
-		// Fold the draw mode AND the blend mode into the cache key: a wireframe PSO
-		// must not collide with its solid twin, and an opaque vs translucent PSO
-		// (same vertex layout, different blend state / depth-write mask) must not
-		// share either. The per-field avalanche constants keep the three sources
-		// from colliding.
+		// Fold cull mode AND blend mode into the cache key: BACK/FRONT/NONE PSOs
+		// (same layout, different rasterizer state) must not collide, and neither
+		// must opaque vs translucent (different blend state / depth-write mask).
+		// The per-field avalanche constants keep the sources from colliding.
 		const uint64 Key = LayoutKey
-			^ (bWireframe ? 0x9E3779B97F4A7C15ull : 0ull)
+			^ (static_cast<uint64>(bWireframe) * 0x9E3779BAEC8A7C15ull)
+			^ (static_cast<uint64>(cullmode) * 0x9E3779B97F4A7C15ull)
 			^ (static_cast<uint64>(BlendMode) * 0xC2B2AE3D27D4EB4Full)
-			^ (static_cast<uint64>(Pass) * 0xD6E8FEB86659FD93ull);    
+			^ (static_cast<uint64>(Pass) * 0xD6E8FEB86659FD93ull);
 
 		{
 			std::lock_guard<std::mutex> Lock(mPSOMutex);
@@ -137,7 +137,7 @@ namespace ML
 		// Build outside the lock: compiling/baking a PSO touches the device and may
 		// take a while; blocking the renderer's first-frame lookup on a peer's
 		// creation would serialize startup for no reason.
-		CPipelineState* PSO = CreatePipelineState(InVertexFactory, bWireframe, Pass);
+		CPipelineState* PSO = CreatePipelineState(InVertexFactory, bWireframe, cullmode, Pass);
 
 		if (nullptr == PSO)
 		{
@@ -164,7 +164,20 @@ namespace ML
 		return PSO;
 	}
 
-	CPipelineState* CMaterial::CreatePipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe, EMeshPass Pass)
+	// CULL_MODE (DeviceHeader.h) -> D3D12_CULL_MODE (d3d12.h): both NONE=1/FRONT=2/BACK=3.
+	// Map by symbol rather than static_cast so the two enums stay decoupled if either changes.
+	static D3D12_CULL_MODE ToD3D12CullMode(CULL_MODE InMode)
+	{
+		switch (InMode)
+		{
+		case CULL_MODE_FRONT: return D3D12_CULL_MODE_FRONT;
+		case CULL_MODE_BACK:  return D3D12_CULL_MODE_BACK;
+		case CULL_MODE_NONE:
+		default:              return D3D12_CULL_MODE_NONE;
+		}
+	}
+
+	CPipelineState* CMaterial::CreatePipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe, CULL_MODE cullmode, EMeshPass Pass)
 	{
 		const std::vector<D3D12_INPUT_ELEMENT_DESC>* LayoutPtr = SelectInputLayout(InVertexFactory);
 		if (nullptr == LayoutPtr)
@@ -233,7 +246,7 @@ namespace ML
 		// Create the PSO. This is where a material creates GPU resources.
 		CPipelineState* PSO = new CPipelineState();
 		if (!PSO->Create(mVertexShader, mPixelShader, InputLayout, DefaultDepthFormat, RootSigDesc,
-						 bWireframe, BlendMode, Pass, cullMode))
+						 bWireframe, BlendMode, Pass, ToD3D12CullMode(cullmode)))
 		{
 			OutputDebugStringA(("CMaterial::CreatePipelineState: PSO creation failed for " + mVSName + " / " + mPSName + "\n").c_str());
 			SafeDelete(PSO);

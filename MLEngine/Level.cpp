@@ -261,7 +261,7 @@ namespace ML
 				}
 
 				bool bSky = false;
-				D3D12_CULL_MODE cullMode = D3D12_CULL_MODE_NONE;
+				CULL_MODE cullMode = CULL_MODE_NONE;
 
 				if (TryGetField(L, EntryIdx, "IsSky"))
 				{
@@ -270,7 +270,7 @@ namespace ML
 				}
 				if (TryGetField(L, EntryIdx, "CullMode"))
 				{
-					cullMode = static_cast<D3D12_CULL_MODE>(lua_tointeger(L, -1));
+					cullMode = static_cast<CULL_MODE>(lua_tointeger(L, -1));
 					lua_pop(L, 1);
 				}
 

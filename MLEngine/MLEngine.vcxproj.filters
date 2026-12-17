@@ -764,6 +764,9 @@
     <ClInclude Include="Controller.h">
       <Filter>GameFrame</Filter>
     </ClInclude>
+    <ClInclude Include="DeviceHeader.h">
+      <Filter>Core\Devices</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <Natvis Include="NatvisFile.natvis" />

@@ -25,24 +25,35 @@
 --       - Source = "Asset" : 外部网格资产，用 Path 指向文件（等 FBX 导入器
 --         接进来后，Path 填 .fbx 即可；LoadMesh 里该分支已留好 TODO）。
 --================================================================================
-
+-- CULL_MODE 语义（与项目 D3D12/include/d3d12.h 的 D3D12_CULL_MODE 完全一致）：
+--   1 = NONE，2 = FRONT，3 = BACK
+-- 用 local：不依赖沙箱 lua_State 的全局环境，dofile 时在本 chunk 词法作用域内求值，
+-- 避免沙箱若换了空 _G 导致材质表读到 nil（此时该材质走 CMaterial 的默认值）。
+local CULL_MODE_NONE	= 1
+local CULL_MODE_FRONT	= 2
+local CULL_MODE_BACK	= 3
+		
 return {
     Name = "DefaultLevel",
 
     -- 内联材质（对标 UE 里 level package 对材质资产的引用列表）。
     -- VS / PS 是全局 shader 名（对标材质的 FShaderMap / shader permutation）；
     -- Texture 是 base color 贴图路径，由 CTextureMgr 按路径缓存并持有。
+    -- CullMode 引用文件顶部的 CULL_MODE_* 变量（D3D12_CULL_MODE：1/2/3），
+    -- 保留三个独立选项，不退化成 UE 的 bTwoSided 布尔。
     Materials = {
         {
             Name    = "BlackMat",
             VS      = "CTexturedVS",
             PS      = "CTexturedPS",
-            Texture = "Resource/Texture/grass_top.png",
+            CullMode = CULL_MODE_BACK,
+			Texture = "Resource/Texture/grass_top.png",
         },
 		{
             Name    = "AlphaBlackMat",
             VS      = "CTexturedVS",
             PS      = "CTexturedPS",
+			CullMode = CULL_MODE_BACK,
             Texture = "Resource/Texture/Voxel/line.png",
             Blend   = "Translucent",   -- 透明材质：渲染器放到透明趟，按距离从远到近画
         },
@@ -50,12 +61,14 @@ return {
             Name    = "LightMat",
             VS      = "CLightVS",
             PS      = "CLightPS",
+			CullMode = CULL_MODE_BACK,
             Texture = "Resource/Texture/DirectionLight.png",
         },
 		{
             Name    = "LandscapeMat",
             VS      = "CLandscapeVS",
             PS      = "CLandscapePS",
+			CullMode = CULL_MODE_BACK,   -- 地形顶面按 CCW 作为正面生成，配 BACK 保留顶面
             -- 分层材质（对标 UE 的 Landscape Layer Blend）：
             --   * Layers 表里的贴图按顺序打包成一张 Texture2DArray，一个 SRV 绑定；
             --   * slice 顺序即语义：0 = 基底草地，1 = 岩石（陡坡），2 = 高峰（雪），
@@ -82,7 +95,7 @@ return {
             VS       = "CSkyVS",
             PS       = "CSkyPS",
             IsSky    = true,
-            TwoSided = true,
+            CullMode = CULL_MODE_NONE,   -- 天空球从内部观察，关闭剔除（对应 bTwoSided）
         },
     },
 

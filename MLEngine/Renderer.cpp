@@ -213,7 +213,7 @@ namespace ML
 
 			// The PSO depends on the mesh's vertex layout + blend mode, so it is
 			// resolved per batch and built on first use.
-			CPipelineState* PSO = Batch.Material->GetPipelineState(Batch.VertexFactory, bWireframe, Pass);
+			CPipelineState* PSO = Batch.Material->GetPipelineState(Batch.VertexFactory, bWireframe, Batch.Material->getCullMode(), Pass);
 			if (nullptr == PSO)
 			{
 				continue;

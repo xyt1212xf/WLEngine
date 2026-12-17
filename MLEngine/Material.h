@@ -2,6 +2,7 @@
 #include <d3d12.h>
 #include "Object.h"
 #include "Common.h"
+#include "DeviceHeader.h"
 #include "MeshBatch.h"
 
 namespace ML
@@ -94,8 +95,8 @@ namespace ML
 		void SetBaseColorTexture(CTexture2D* InTexture);
 		CTexture2D* GetBaseColorTexture() const { return BaseColorTexture; }
 
-		void SetLayerCount(uint32 InCount) { LayerCount = InCount; }
-		uint32 GetLayerCount() const { return LayerCount; }
+		void SetLayerCount(uint32 InCount) { mLayerCount = InCount; }
+		uint32 GetLayerCount() const { return mLayerCount; }
 
 		// True when there is something to bind: a texture pointer alone is not
 		// enough, the asset must have finished its GPU upload.
@@ -114,10 +115,10 @@ namespace ML
 		//   2. Material's own mDefaultInputLayout (fallback: boot-time DefaultMaterial)
 		//   3. nullptr -> return nullptr
 		// Thread-safe: called by the renderer for every draw, first call builds.
-			// bWireframe folds into the cache key so a wireframe PSO is never confused
-		// with its solid twin (same layout). UE bakes the fill mode into the full
-		// PSO hash, not the layout hash.
-		CPipelineState* GetPipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe = false, EMeshPass Pass = EMeshPass::BasePass);
+		// cullmode folds into the cache key so BACK/FRONT/NONE never share one PSO
+		// (same layout, different rasterizer state). UE bakes rasterizer state into
+		// the full PSO hash, not the layout hash.
+		CPipelineState* GetPipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe = false, CULL_MODE cullmode = CULL_MODE_NONE, EMeshPass Pass = EMeshPass::BasePass);
 
 		// Drops every cached PSO (releases the GPU objects behind them).
 		void ReleasePipelineStates();
@@ -149,15 +150,15 @@ namespace ML
 		void SetUsedAsSky(bool bInUsedAsSky) { bUsedAsSky = bInUsedAsSky; }
 		bool IsSky() const { return bUsedAsSky; }
 	
-		void SetCullMode(D3D12_CULL_MODE mode) { cullMode = mode; }
-		D3D12_CULL_MODE getCullMode() const { return cullMode; }
+		void SetCullMode(CULL_MODE mode) { mCullMode = mode; }
+		CULL_MODE getCullMode() const { return mCullMode; }
 
 	private:
 		bool			bUsedAsSky = false;   // UE: "IsSky"
 		bool			bUsesBaseColorTexture = false;
-		D3D12_CULL_MODE	cullMode = D3D12_CULL_MODE_NONE;   // UE: UMaterial::bTwoSided
+		CULL_MODE		mCullMode = CULL_MODE_NONE;   // UE: UMaterial::bTwoSided
 
-		uint32        LayerCount = 0;        // 
+		uint32        mLayerCount = 0;        // 
 		std::string   mVSName;
 		std::string   mPSName;
 		CShader*      mVertexShader = nullptr;   // lifetime not owned (managed by CGlobalShaderMap)
@@ -179,7 +180,7 @@ namespace ML
 		std::unordered_map<uint64, CPipelineState*>	mPSOCache;
 		std::mutex									mPSOMutex;
 
-		CPipelineState* CreatePipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe, EMeshPass Pass);
+		CPipelineState* CreatePipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe, CULL_MODE cullmode, EMeshPass Pass);
 		const std::vector<D3D12_INPUT_ELEMENT_DESC>* SelectInputLayout(const CVertexStreamFactory* InVertexFactory) const;
 	};
 }
