@@ -8,6 +8,8 @@
 #include "World.h"
 #include "ScriptPlug.h"
 #include "DeferredDestroyQueue.h"
+#include "InputMgr.h"
+#include "CameraController.h"
 
 
 namespace ML
@@ -33,6 +35,11 @@ namespace ML
 
 	CEngine::~CEngine()
 	{
+		if (nullptr != mpInputMgr)
+		{
+			mpInputMgr->unInitialize();
+			SafeDelete(mpInputMgr);
+		}
 		for (CPlug* plug : mPlugs)
 		{
 			SafeDelete(plug);
@@ -88,6 +95,11 @@ namespace ML
 			graphicPlug->InitialiseDefaultMaterial();
 			graphicPlug->InitRenderer();
 			mpWorld = new CWorld();
+
+			// UE: 对标 WL 的 CInputMgr::initialize + registerController。
+			// 相机控制器 order = 3：先让 UI/游戏控制器（将来的 order 1/2）优先处理。
+			mpInputMgr = new CInputMgr();
+			registerController(new CCameraController(mpWorld), 3);
 			return true;
 		}
 
@@ -109,6 +121,14 @@ namespace ML
 
 		// 2) join：这一步返回后，渲染线程 100% 停止。
 		SafeDelete(mpThreadPools);
+
+		// 先销毁输入系统：相机控制器持有 mpWorld 裸指针，必须在 World 之前清掉。
+		if (nullptr != mpInputMgr)
+		{
+			mpInputMgr->unInitialize();
+			SafeDelete(mpInputMgr);
+		}
+
 		// UE: UEngine::DestroyWorld → UWorld::CleanupWorld。
 		// 必须在 join 之后：此时渲染线程已 100% 停止，Unload 同步删除
 		// Actor/LOD/buffer 才不会与渲染线程并发（放 join 之前正是上次
@@ -148,7 +168,21 @@ namespace ML
 
 	bool CEngine::ProcessMsg(SEvent& e)
 	{
-		return false;
+		// UE: 对标 WL 的 processMsg → reviceMsg 链。窗口消息先经 InputMgr
+		// 按 order 派发给各控制器，任一控制器置 bProcess 即停止传递。
+		if (nullptr == mpInputMgr)
+		{
+			return false;
+		}
+		return mpInputMgr->reviceMsg(e);
+	}
+
+	void CEngine::registerController(SController* pController, INT32 nOrder)
+	{
+		if (nullptr != mpInputMgr)
+		{
+			mpInputMgr->registerController(pController, nOrder);
+		}
 	}
 
 	void CEngine::Start()

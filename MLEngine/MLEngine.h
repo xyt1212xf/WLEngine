@@ -20,6 +20,8 @@ namespace ML
 	class CThreadPool;
 	class CWorld;
 	class CMgr;
+	class CInputMgr;
+	struct SController;
 
 	extern CWorld* GetWorld();
 
@@ -31,6 +33,12 @@ namespace ML
 		bool Initialise(const SWindowConfig& config);
 		bool UnInitialise();
 		bool ProcessMsg(SEvent& e);
+
+		// UE: 对标 WL 的 registerController —— 自定义输入控制器挂到 InputMgr，
+		// nOrder 越小越先收到消息；-1 表示追加到末尾。
+		void registerController(SController* pController, INT32 nOrder);
+		CInputMgr* GetInputMgr() const { return mpInputMgr; }
+
 		void Start();
 		void Run(float deltaSeconds);
 		bool IsRun();
@@ -64,6 +72,7 @@ namespace ML
 		std::vector<CMgr*> mMgrs;
 		CWinPlatform mPlatform;
 		CThreadPool* mpThreadPools = nullptr;
+		CInputMgr* mpInputMgr = nullptr;
 
 		// 渲染线程（跑在 CThreadPool 的 worker 上）每帧读它来决定是否继续循环。
 		// 停机顺序依赖这个标志，所以它必须是原子的：主线程写、渲染线程读。

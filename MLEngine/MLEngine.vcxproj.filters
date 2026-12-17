@@ -94,6 +94,9 @@
     <Filter Include="Core\Bounds">
       <UniqueIdentifier>{60faec70-af39-4d7b-a894-99af9496a46b}</UniqueIdentifier>
     </Filter>
+    <Filter Include="GameFrame\Input">
+      <UniqueIdentifier>{75839a5c-57b7-4a37-b77a-786ed2b8a4c9}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="MLEngine.cpp">
@@ -386,6 +389,12 @@
     </ClCompile>
     <ClCompile Include="D3D12Adapter.cpp">
       <Filter>Core\Devices\DX12</Filter>
+    </ClCompile>
+    <ClCompile Include="InputMgr.cpp">
+      <Filter>Core\Mgr</Filter>
+    </ClCompile>
+    <ClCompile Include="CameraController.cpp">
+      <Filter>GameFrame\Input</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -745,6 +754,15 @@
     </ClInclude>
     <ClInclude Include="D3D12Adapter.h">
       <Filter>Core\Devices\DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="InputMgr.h">
+      <Filter>Core\Mgr</Filter>
+    </ClInclude>
+    <ClInclude Include="CameraController.h">
+      <Filter>GameFrame\Input</Filter>
+    </ClInclude>
+    <ClInclude Include="Controller.h">
+      <Filter>GameFrame</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
