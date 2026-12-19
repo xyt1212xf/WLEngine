@@ -1,10 +1,12 @@
 ﻿#include "DX12PipelineState.h"
+#include "PipelineState.h"
 #include "Shader.h"
 #include "DX12Shader.h"
 #include "Device.h"
 #include "GraphicPlug.h"
 #include "MLEngine.h"
 #include "Material.h"   // EBlendMode (full definition, used by ApplyBlendMode)
+
 
 namespace ML
 {
@@ -154,7 +156,167 @@ namespace ML
 				break;  // opaque defaults already applied above
 			}
 		}
+
+		bool SameInputLayout(const std::vector<D3D12_INPUT_ELEMENT_DESC>& A, const std::vector<D3D12_INPUT_ELEMENT_DESC>& B)
+		{
+			if (A.size() != B.size()) return false;
+			for (size_t i = 0; i < A.size(); ++i)
+			{
+				const D3D12_INPUT_ELEMENT_DESC& a = A[i];
+				const D3D12_INPUT_ELEMENT_DESC& b = B[i];
+				if (0 != strcmp(a.SemanticName, b.SemanticName)) return false;
+				if (a.SemanticIndex != b.SemanticIndex || a.Format != b.Format ||
+					a.InputSlot != b.InputSlot || a.AlignedByteOffset != b.AlignedByteOffset ||
+					a.InputSlotClass != b.InputSlotClass || a.InstanceDataStepRate != b.InstanceDataStepRate)
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
+		inline uint64 CombineHash64(uint64 Seed, uint64 Val)
+		{
+			return Seed ^ (Val + 0x9E3779B97F4A7C15ULL + (Seed << 6) + (Seed >> 2));
+		}
+
+
+
 	}
+
+	FPipelineStateCache& FPipelineStateCache::Get()
+	{
+		static FPipelineStateCache Instance;
+		return Instance;
+	}
+
+	CPipelineState* FPipelineStateCache::GetOrCreate(const FGraphicsPipelineStateInitializer& Init, const FCreateFunc& Create)
+	{
+		const uint64 Key = Init.GetHash();
+		{
+			std::lock_guard<std::mutex> Lock(mLock);
+			auto Range = mBuckets.equal_range(Key);
+			for (auto It = Range.first; It != Range.second; ++It)
+			{
+				if (It->second.Init == Init) return It->second.PSO;
+			}
+		}
+
+		// Build outside the lock; compiling a PSO touches the device and can be slow.
+		CPipelineState* PSO = Create(Init);
+		if (nullptr == PSO) return nullptr;
+
+		{
+			std::lock_guard<std::mutex> Lock(mLock);
+			auto Range = mBuckets.equal_range(Key);
+			for (auto It = Range.first; It != Range.second; ++It)
+			{
+				if (It->second.Init == Init)
+				{
+					SafeDelete(PSO);   // lost the race; keep the winner's copy
+					return It->second.PSO;
+				}
+			}
+			FEntry Entry;
+			Entry.Init = Init;
+			Entry.PSO = PSO;
+			mBuckets.emplace(Key, Entry);
+		}
+		return PSO;
+	}
+
+	void FPipelineStateCache::ReleaseAll()
+	{
+		std::unordered_multimap<uint64, FEntry> Temp;
+		{
+			std::lock_guard<std::mutex> Lock(mLock);
+			std::swap(Temp, mBuckets);
+		}
+		for (auto& Pair : Temp)
+		{
+			SafeDelete(Pair.second.PSO);
+		}
+	}
+
+	size_t FPipelineStateCache::NumPSOs() const
+	{
+		std::lock_guard<std::mutex> Lock(mLock);
+		return mBuckets.size();
+	}
+
+	bool FGraphicsPipelineStateInitializer::operator==(const FGraphicsPipelineStateInitializer& Other) const
+	{
+		return VS == Other.VS && PS == Other.PS
+			&& SameInputLayout(InputLayout, Other.InputLayout)
+			&& RootSigDesc == Other.RootSigDesc
+			&& FillMode == Other.FillMode && CullMode == Other.CullMode
+			&& BlendMode == Other.BlendMode && Pass == Other.Pass
+			&& DepthStencilFormat == Other.DepthStencilFormat
+			&& RenderTargetFormat == Other.RenderTargetFormat
+			&& TopologyType == Other.TopologyType && SampleCount == Other.SampleCount;
+	}
+
+	uint64 HashInputLayout(const std::vector<D3D12_INPUT_ELEMENT_DESC>& Layout)
+	{
+		uint64 Hash = 0xcbf29ce484222325ull;
+		auto MixBytes = [&Hash](const void* Data, size_t Size)
+			{
+				const uint8* Bytes = reinterpret_cast<const uint8*>(Data);
+				for (size_t i = 0; i < Size; ++i)
+				{
+					Hash ^= Bytes[i];
+					Hash *= 0x100000001b3ull;
+				}
+			};
+		for (const D3D12_INPUT_ELEMENT_DESC& E : Layout)
+		{
+			MixBytes(E.SemanticName, strlen(E.SemanticName));
+			MixBytes(&E.SemanticIndex, sizeof(E.SemanticIndex));
+			MixBytes(&E.Format, sizeof(E.Format));
+			MixBytes(&E.InputSlot, sizeof(E.InputSlot));
+			MixBytes(&E.AlignedByteOffset, sizeof(E.AlignedByteOffset));
+			MixBytes(&E.InputSlotClass, sizeof(E.InputSlotClass));
+			MixBytes(&E.InstanceDataStepRate, sizeof(E.InstanceDataStepRate));
+		}
+		return Hash;
+	}
+
+	uint64 FGraphicsPipelineStateInitializer::GetHash() const
+	{
+		uint64 Key = 0xcbf29ce484222325ull;
+		Key = CombineHash64(Key, reinterpret_cast<uint64>(VS));
+		Key = CombineHash64(Key, reinterpret_cast<uint64>(PS));
+		Key = CombineHash64(Key, HashInputLayout(InputLayout));
+		Key = CombineHash64(Key, static_cast<uint64>(FillMode));
+		Key = CombineHash64(Key, static_cast<uint64>(CullMode));
+		Key = CombineHash64(Key, static_cast<uint64>(BlendMode));
+		Key = CombineHash64(Key, static_cast<uint64>(Pass));
+		Key = CombineHash64(Key, static_cast<uint64>(DepthStencilFormat));
+		Key = CombineHash64(Key, static_cast<uint64>(RenderTargetFormat));
+		Key = CombineHash64(Key, static_cast<uint64>(TopologyType));
+		Key = CombineHash64(Key, static_cast<uint64>(SampleCount));
+
+		// Root signature binding layout (fields mirrored from FRootSignatureCache::Hash).
+		const FRootSignatureDesc& R = RootSigDesc;
+		Key = CombineHash64(Key, R.PrimitiveCBCount);
+		Key = CombineHash64(Key, R.LightingCount);
+		Key = CombineHash64(Key, R.SRVDescriptorCount);
+		Key = CombineHash64(Key, R.SamplerDescriptorCount);
+		Key = CombineHash64(Key, R.StaticSamplerCount);
+		for (UINT i = 0; i < R.StaticSamplerCount && i < FRootSignatureDesc::MaxStaticSamplers; ++i)
+		{
+			const D3D12_STATIC_SAMPLER_DESC& S = R.StaticSamplers[i];
+			Key = CombineHash64(Key, static_cast<uint64>(S.Filter));
+			Key = CombineHash64(Key, static_cast<uint64>(S.AddressU));
+			Key = CombineHash64(Key, static_cast<uint64>(S.AddressV));
+			Key = CombineHash64(Key, static_cast<uint64>(S.AddressW));
+			Key = CombineHash64(Key, static_cast<uint64>(S.ShaderRegister));
+			Key = CombineHash64(Key, static_cast<uint64>(S.MaxAnisotropy));
+		}
+		return Key;
+	}
+
+
 
 	CDX12PipelineState::~CDX12PipelineState()
 	{
@@ -237,68 +399,53 @@ namespace ML
 		}
 	}
 
-	bool CDX12PipelineState::Create(CShader* pVS, CShader* pPS,
-									const std::vector<D3D12_INPUT_ELEMENT_DESC>& InputLayout,
-									DXGI_FORMAT DepthFormat,
-									const FRootSignatureDesc& RootSigDesc,
-									bool bWireframe /*= false*/,
-									EBlendMode InBlendMode /*= EBlendMode::BLEND_Opaque*/,
-									EMeshPass InPass /*= EMeshPass::BasePass*/,
-									D3D12_CULL_MODE CullMode /*= false*/)
+	bool CDX12PipelineState::Create(const FGraphicsPipelineStateInitializer& Init)
 	{
 		Release();
 
 		CDX12RHIDevice* pRHIDevice = GEngine->GetPlugs<CGraphicPlug>()->GetDevice();
 		ID3D12Device* pDevice = pRHIDevice ? pRHIDevice->GetDevice() : nullptr;
-		if (nullptr == pDevice || nullptr == pVS || nullptr == pPS)
+		if (nullptr == pDevice || nullptr == Init.VS || nullptr == Init.PS)
 		{
 			return false;
 		}
 
 		// Root signature comes from the cache, keyed by its binding-layout descriptor.
-		const FRootSignatureCache::FCachedRootSignature& Cached = FRootSignatureCache::Get().GetOrCreate(pDevice, RootSigDesc);
-
+		const FRootSignatureCache::FCachedRootSignature& Cached = FRootSignatureCache::Get().GetOrCreate(pDevice, Init.RootSigDesc);
 		mpRootSignature = Cached.pSignature;
 		mRootSlots = Cached.Slots;
 		assert(nullptr != mpRootSignature && "PSO has no root signature");
-		HRESULT hr;
+
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC PSODesc = {};
+		PSODesc.pRootSignature = mpRootSignature;
+		PSODesc.VS = Init.VS->GetShaderByteCode();
+		PSODesc.PS = Init.PS->GetShaderByteCode();
+		PSODesc.InputLayout = { Init.InputLayout.data(), (UINT)Init.InputLayout.size() };
 
-		PSODesc.pRootSignature	= mpRootSignature;
-		PSODesc.VS				= pVS->GetShaderByteCode();
-		PSODesc.PS				= pPS->GetShaderByteCode();
+		PSODesc.RasterizerState.FillMode = Init.FillMode;
+		PSODesc.RasterizerState.CullMode = Init.CullMode;
+		PSODesc.RasterizerState.FrontCounterClockwise = TRUE;
+		PSODesc.RasterizerState.DepthClipEnable = TRUE;
 
-		PSODesc.InputLayout = { InputLayout.data(), (UINT)InputLayout.size() };
+		PSODesc.DepthStencilState.DepthEnable = TRUE;
+		PSODesc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
+		ApplyBlendMode(PSODesc.BlendState, PSODesc.DepthStencilState, Init.BlendMode);
 
-		// UE: the fill mode is part of the PSO, driven by the view family's
-		// EngineShowFlags.Wireframe (a draw-mode override, not a material property).
-		PSODesc.RasterizerState.FillMode				= bWireframe ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
-		PSODesc.RasterizerState.CullMode				= static_cast<D3D12_CULL_MODE>(CullMode);
-		PSODesc.RasterizerState.FrontCounterClockwise	= TRUE;
-		PSODesc.RasterizerState.DepthClipEnable			= TRUE;
-
-		PSODesc.DepthStencilState.DepthEnable		= TRUE;
-		PSODesc.DepthStencilState.DepthFunc			= D3D12_COMPARISON_FUNC_LESS;
-		// Blend factors + depth-write mask come from the material's BlendMode
-		// (UE: UMaterial::BlendMode -> FBlendState / FDepthStencilState).
-		ApplyBlendMode(PSODesc.BlendState, PSODesc.DepthStencilState, InBlendMode);
-
-		if (EMeshPass::SkyPass == InPass)
+		if (EMeshPass::SkyPass == Init.Pass)
 		{
 			PSODesc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
 			PSODesc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
 		}
 
-		PSODesc.SampleMask				= UINT_MAX;
-		PSODesc.PrimitiveTopologyType	= D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-		PSODesc.NumRenderTargets		= 1;
-		PSODesc.RTVFormats[0]			= DXGI_FORMAT_R8G8B8A8_UNORM;
-		PSODesc.DSVFormat				= DepthFormat;
-		PSODesc.SampleDesc.Count		= 1;
-		hr = pDevice->CreateGraphicsPipelineState(&PSODesc, IID_PPV_ARGS(&mpPipelineState));
-		return SUCCEEDED(hr);
-	}
+		PSODesc.SampleMask = UINT_MAX;
+		PSODesc.PrimitiveTopologyType = Init.TopologyType;
+		PSODesc.NumRenderTargets = 1;
+		PSODesc.RTVFormats[0] = Init.RenderTargetFormat;
+		PSODesc.DSVFormat = Init.DepthStencilFormat;
+		PSODesc.SampleDesc.Count = Init.SampleCount;
 
+		return SUCCEEDED(pDevice->CreateGraphicsPipelineState(&PSODesc, IID_PPV_ARGS(&mpPipelineState)));
+	}
 
 
 	void CDX12PipelineState::Release()

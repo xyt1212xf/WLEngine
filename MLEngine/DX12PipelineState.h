@@ -92,6 +92,64 @@ namespace ML
 	};
 
 	class CShader;
+	class CPipelineState;
+
+	// UE5.6: FGraphicsPipelineStateInitializer (RHIResources.h). One value that fully
+	// describes a graphics PSO. GetHash + operator== let it be a cache key BY VALUE,
+	// so two callers producing the same state share one PSO - unlike the old
+	// per-material mPSOCache. Every field that reaches the PSO desc must be covered
+	// by BOTH GetHash and operator== (a field in only one breaks the cache).
+	// CullMode stores the FINAL D3D12 value (Material converts CULL_MODE before filling).
+	struct FGraphicsPipelineStateInitializer
+	{
+		CShader* VS = nullptr;
+		CShader* PS = nullptr;
+		std::vector<D3D12_INPUT_ELEMENT_DESC> InputLayout;
+		FRootSignatureDesc RootSigDesc;
+
+		D3D12_FILL_MODE FillMode = D3D12_FILL_MODE_SOLID;
+		D3D12_CULL_MODE CullMode = D3D12_CULL_MODE_NONE;
+		EBlendMode BlendMode = EBlendMode::BLEND_Opaque;
+		EMeshPass Pass = EMeshPass::BasePass;
+
+		DXGI_FORMAT DepthStencilFormat = DXGI_FORMAT_D32_FLOAT;
+		DXGI_FORMAT RenderTargetFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+		D3D12_PRIMITIVE_TOPOLOGY_TYPE TopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+		uint32 SampleCount = 1;
+
+		bool operator==(const FGraphicsPipelineStateInitializer& Other) const;
+		bool operator!=(const FGraphicsPipelineStateInitializer& Other) const { return !(*this == Other); }
+		uint64 GetHash() const;
+	};
+
+	// FNV-1a over the layout fields that actually change the compiled vertex stage.
+	// SemanticName is included: POSITION@slot0 and TEXCOORD@slot0 are different programs.
+	uint64 HashInputLayout(const std::vector<D3D12_INPUT_ELEMENT_DESC>& Layout);
+
+	// UE5.6: PipelineStateCache - one process-wide cache keyed by the initializer VALUE.
+	// Hash collisions are resolved with operator==; a matching hash alone is never a hit
+	// (same semantics as UE's TSharedPipelineStateCache).
+	class FPipelineStateCache
+	{
+	public:
+		static FPipelineStateCache& Get();
+
+		using FCreateFunc = std::function<CPipelineState* (const FGraphicsPipelineStateInitializer&)>;
+		// Create runs outside the lock; a racing duplicate is discarded.
+		CPipelineState* GetOrCreate(const FGraphicsPipelineStateInitializer& Init, const FCreateFunc& Create);
+
+		void ReleaseAll();
+		size_t NumPSOs() const;   // diagnostics
+
+	private:
+		struct FEntry
+		{
+			FGraphicsPipelineStateInitializer Init;
+			CPipelineState* PSO = nullptr;
+		};
+		std::unordered_multimap<uint64, FEntry> mBuckets;  // hash -> collision chain
+		mutable std::mutex mLock;
+	};
 
 	struct FPipelineStateOptions
 	{
@@ -110,14 +168,8 @@ namespace ML
 		CDX12PipelineState() = default;
 		virtual ~CDX12PipelineState();
 
-		bool Create(CShader* pVS, CShader* pPS,
-			const std::vector<D3D12_INPUT_ELEMENT_DESC>& InputLayout,
-			DXGI_FORMAT DepthFormat,
-			const FRootSignatureDesc& RootSigDesc,
-			bool bWireframe = false,
-			EBlendMode InBlendMode = EBlendMode::BLEND_Opaque,
-			EMeshPass InPass = EMeshPass::BasePass,
-			D3D12_CULL_MODE CullMode = D3D12_CULL_MODE::D3D12_CULL_MODE_NONE );
+		bool Create(const FGraphicsPipelineStateInitializer& Init);
+	
 		void Release();
 
 		ID3D12RootSignature* GetRootSignature() const

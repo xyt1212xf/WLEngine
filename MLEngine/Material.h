@@ -26,6 +26,8 @@ namespace ML
 	class CPipelineState;
 	class CVertexStreamFactory;
 	class CTexture2D;
+	struct FGraphicsPipelineStateInitializer;
+	struct FRootSignatureDesc;
 
 	// Engine material asset (CObject subclass).
 	// UE counterpart: UMaterial + FMaterial (merged in P0: no per-draw parameter
@@ -175,12 +177,8 @@ namespace ML
 		// Blend mode: opaque by default, matching UE's BLEND_Opaque material default.
 		EBlendMode BlendMode = EBlendMode::BLEND_Opaque;
 
-		// Pipeline states owned by this material, one per distinct input layout.
-		// See GetPipelineState() for why the key is the layout and not the VF.
-		std::unordered_map<uint64, CPipelineState*>	mPSOCache;
-		std::mutex									mPSOMutex;
-
-		CPipelineState* CreatePipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe, CULL_MODE cullmode, EMeshPass Pass);
+		CPipelineState* CreatePipelineState(const FGraphicsPipelineStateInitializer& Init);
+		FRootSignatureDesc BuildRootSignatureDesc() const;
 		const std::vector<D3D12_INPUT_ELEMENT_DESC>* SelectInputLayout(const CVertexStreamFactory* InVertexFactory) const;
 	};
 }
