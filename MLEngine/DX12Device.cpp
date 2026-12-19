@@ -1,6 +1,9 @@
 ﻿#include "DX12Device.h"
 #include "DX12PipelineState.h"
+#include "PipelineStateCache.h"
 #include "MLEngine.h"
+#include "DX12CommandList.h"
+#include "DynamicConstantRing.h"
 
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "d3d12.lib")
@@ -12,12 +15,16 @@ namespace ML
 	CDX12RHIDevice::CDX12RHIDevice()
 	: mFenceValues(FrameCount, 0)
 	{
+		mRHICommandList = new CDX12CommandList(this);
 	}
 
 	CDX12RHIDevice::~CDX12RHIDevice()
 	{
 		// first so every cached ID3D12RootSignature is gone before the device itself.
 		// PSOs reference root signatures: release them first (reverse creation order).
+		SafeDelete(mRHICommandList);
+		SafeDelete(mConstantRing);
+
 		FPipelineStateCache::Get().ReleaseAll();
 		FRootSignatureCache::Get().ReleaseAll();
 		SafeRelease(mSamplerHeap);
@@ -193,6 +200,15 @@ namespace ML
 			// Command lists are created in the recording state, but there is nothing
 			// to record yet. The main loop expects it to be closed, so close it now.
 			mGraphicCommandList->Close();
+
+			CDynamicConstantRing* Ring = new CDynamicConstantRing();
+			if (!Ring->Create(this, 1u << 20))
+			{
+				SafeDelete(Ring);
+				break;
+			}
+			mConstantRing = Ring;
+
 			// Create synchronization objects.
 			{
 				mpDevice->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&mFence));
@@ -317,6 +333,7 @@ namespace ML
 		// A command list can be reset after it has been added to the command queue via ExecuteCommandList.
 		// Reusing the command list reuses memory.
 		mGraphicCommandList->Reset(Allocator, nullptr);
+		static_cast<CDX12CommandList*>(mRHICommandList)->InvalidateState();
 
 		CD3DX12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(
 			mRenderTargets[mFrameIndex],
@@ -368,12 +385,22 @@ namespace ML
 	}
 
 
+	CRHICommandList* CDX12RHIDevice::GetCommandList()
+	{
+		return mRHICommandList;
+	}
+
+	CRHIConstantBufferRing* CDX12RHIDevice::GetConstantRing() const
+	{
+		return mConstantRing;
+	}
+
 	ID3D12Device* CDX12RHIDevice::GetDevice() const
 	{
 		return mpDevice;
 	}
 
-	ID3D12GraphicsCommandList* CDX12RHIDevice::GetCommandList() const
+	ID3D12GraphicsCommandList* CDX12RHIDevice::GetNativeCommandList() const
 	{
 		return mGraphicCommandList;
 	}
@@ -628,7 +655,7 @@ namespace ML
 		return mSamplerHeap->GetGPUDescriptorHandleForHeapStart();
 	}
 
-	void CDX12RHIDevice::WaitForFrameFenceValue(UINT64 Value)
+	void CDX12RHIDevice::WaitForFrameFenceValue(uint64 Value)
 	{
 		if (mFence->GetCompletedValue() < Value)
 		{
@@ -641,7 +668,7 @@ namespace ML
 	{
 		// Wait for the frame slot we are about to record into (not the previous frame).
 		// No hardcoded & 0x01 - works for any FrameCount.
-		const UINT64 fenceToWait = mFenceValues[mFrameIndex];
+		const uint64 fenceToWait = mFenceValues[mFrameIndex];
 
 		WaitForFrameFenceValue(fenceToWait);
 	}

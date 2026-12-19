@@ -45,7 +45,7 @@ namespace ML
 					elems.push_back(e);
 					if (c.GpuBuffer)
 					{
-						D3D12_VERTEX_BUFFER_VIEW v = {};
+						FRHIVertexBufferView v = {};
 						v.BufferLocation = c.GpuBuffer->GetGPUVirtualAddress() + c.Offset;
 						v.SizeInBytes = c.Stride * NumVertices;
 						v.StrideInBytes = c.Stride;

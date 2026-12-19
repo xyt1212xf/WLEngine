@@ -1,6 +1,5 @@
 ﻿#include "GraphicPlug.h"
 #include "MLEngine.h"
-#include "Device.h"
 #include "Renderer.h"
 #include "TimerClock.h"
 #include "RHIbuffer.h"
@@ -36,11 +35,13 @@ namespace ML
 			return true;
 		}
 
-		mpDeviceBase = new CRHIDevice;
+		mpDX12Device = new CDX12RHIDevice;
+		mpDeviceBase = mpDX12Device;
+
 		mpAdapter = new CD3D12Adapter;
-		mpDeviceBase->SetParentAdapter(mpAdapter);
-		mpAdapter->AddDevice(mpDeviceBase);
-		if (!mpDeviceBase->initDevice(GEngine->GetPlatform().getMainWnd()))
+		mpDX12Device->SetParentAdapter(mpAdapter);
+		mpAdapter->AddDevice(mpDX12Device);
+		if (!mpDX12Device->initDevice(GEngine->GetPlatform().getMainWnd()))
 		{
 			OutputDebugStringA("CGraphicPlug::Initialise: D3D12 device creation failed\n");
 			SafeDelete(mpDeviceBase);
@@ -84,6 +85,10 @@ namespace ML
 		return mpDeviceBase;
 	}
 
+	CDX12RHIDevice* CGraphicPlug::GetDX12Device()
+	{
+		return mpDX12Device;
+	}
 
 	bool CGraphicPlug::InitialiseDefaultMaterial()
 	{

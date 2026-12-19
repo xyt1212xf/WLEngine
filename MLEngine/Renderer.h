@@ -4,7 +4,8 @@
 #include "SceneViewFamily.h"
 #include "LightShader.h"
 #include "ViewMatrices.h"
-
+#include "RHIEnums.h"
+#include "RHITypes.h"
 
 namespace ML
 {
@@ -25,14 +26,15 @@ namespace ML
 		Hihg,
 	};
 
-	class CPipelineState;
 	class CRHIBuffer;
 	class CRHIDevice;
+	class CRHICommandList;
+	class CRHIGraphicsPipelineState;
     class CGraphicPlug;
 	class CScene;
 	class CLightSceneInfo;
 	class CWorld;
-	class CDynamicConstantRing;
+	class CRHIConstantBufferRing;
 
 
 	class MLENGINE_API CRenderer
@@ -56,9 +58,9 @@ namespace ML
 		bool _Begin();
 		void _Flush();
 		void _End();
-		void _DrawBatches(ID3D12GraphicsCommandList* pCmd, CRHIDevice* pRHIDevice,
+		void _DrawBatches(CRHICommandList* CmdList, CRHIDevice* pRHIDevice,
 			const FViewMatrices& ViewMatrices, const std::vector<FMeshBatch>& Batches, bool bWireframe,
-			D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress, EMeshPass Pass);
+			FRHIGpuAddress LightCBAddress, EMeshPass Pass);
 
 		void _GatherAndSortLights(CScene& Scene, const FSceneView& View);
 		// UE: SetupLightShaderParameters —— Pack 阶段：把 Gather 结果逐灯
@@ -67,10 +69,8 @@ namespace ML
 
 	private:
 		CGraphicPlug*	mpGraphicPlug = nullptr;
-		//CRHIBuffer*		mLightConstantsCB = nullptr;
-		CDynamicConstantRing*	mFrameConstants = nullptr;
-		CPipelineState* mCurrentPSO = nullptr;
-		ID3D12RootSignature* mCurrentRS = nullptr;
+		CRHIConstantBufferRing*	mFrameConstants = nullptr;
+		CRHIGraphicsPipelineState* mCurrentPSO = nullptr;
 
 		// UE: FSceneViewFamily — owns the per-frame draw-mode show flags that
 		// every PSO built by the materials inherits. Defaults to Lit (solid).

@@ -1,5 +1,5 @@
 ﻿#include "DeferredDestroyQueue.h"
-#include "Device.h"
+#include "DX12Device.h"
 #include "MLEngine.h"
 #include "GraphicPlug.h"
 

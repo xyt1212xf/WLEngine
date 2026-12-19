@@ -2,13 +2,12 @@
 #include "MLEngine.h"
 #include "TimerClock.h"
 #include "GraphicPlug.h"
-#include "Device.h"
 #include "World.h"
 #include "MeshBatch.h"
 #include "MathLib.h"
 #include "Material.h"
 #include "MaterialMgr.h"
-#include "PipelineState.h"
+#include "RHIResources.h"
 #include "VertexStreamFactory.h"
 #include "RHIbuffer.h"
 #include "StaticMeshResources.h"
@@ -21,7 +20,10 @@
 #include "MeshDrawSortKey.h"
 #include "DynamicConstantRing.h"
 #include "DX12Device.h"
+#include "DX12PipelineState.h"
 #include "DeferredDestroyQueue.h"
+#include "RHICommandList.h"
+#include "RHIDevice.h"
 
 namespace ML
 {
@@ -55,15 +57,13 @@ namespace ML
 
 	CRenderer::~CRenderer()
 	{
-		SafeDelete(mFrameConstants);
+
 	}
 
 	bool CRenderer::Initialise()
 	{
-		mFrameConstants = new CDynamicConstantRing();
-
-		FrameLights.Ambient = { 0.15f, 0.15f, 0.2f, 0.0f };
-		return mFrameConstants->Create(mpGraphicPlug->GetDevice(), 1u << 20);
+		mFrameConstants = mpGraphicPlug->GetDevice()->GetConstantRing();
+		return mFrameConstants != nullptr;
 	}
 
 	void CRenderer::_Draw()
@@ -85,56 +85,36 @@ namespace ML
 
 	bool CRenderer::_Begin()
 	{
-		mCurrentPSO = nullptr;
-		mCurrentRS = nullptr;
 		mpGraphicPlug->GetDevice()->BeginDraw();
 		return true;
 	}
 
 	void CRenderer::_Flush()
 	{
-		//  Skip until the world finished loading (Parsing -> ... -> Ready).
-		CWorld* pWorld = GEngine->GetWorld();
-		if (nullptr == pWorld || !pWorld->IsReady())
+		CRHIDevice* Device = mpGraphicPlug->GetDevice();
+		const uint64 CompletedFence = Device->GetCompletedFrameFenceValue();
+		CFenceDeferredDestroyQueue::Get().Flush(CompletedFence);
+
+		FRHIConstantAllocation LightCB = mFrameConstants->Alloc( sizeof(FLightFrameConstants), Device->GetPendingFrameFenceValue());
+		if (!LightCB.IsValid())
 		{
 			return;
 		}
+		memcpy(LightCB.CpuData, &FrameLights, sizeof(FLightFrameConstants));
 
-		//mLightConstantsCB->UpdateData(&FrameLights, sizeof(FLightFrameConstants));
-
-		//const D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress = LightCB.GpuVA;
 		const std::vector<FSceneView>& Views = mViewFamily.GetViews();
 		if (Views.empty())
 		{
 			return;
 		}
-
-
-		CRHIDevice* pRHIDevice = mpGraphicPlug->GetDevice();
-		// 帧首：非阻塞回收 ring 已完成区间 + 执行到期销毁（UE: 每帧 fence 确认后）
-		const UINT64 CompletedFence = pRHIDevice->GetCompletedFrameFenceValue();
-		CFenceDeferredDestroyQueue::Get().Flush(CompletedFence);
-
-		CDynamicConstantRing::FAllocation LightCB = mFrameConstants->Alloc(
-			sizeof(FLightFrameConstants), pRHIDevice->GetPendingFrameFenceValue());
-		if (LightCB.CpuPtr)
-		{
-			memcpy(LightCB.CpuPtr, &FrameLights, sizeof(FLightFrameConstants));
-		}
-		else
-		{
-			return;
-		}
-	
 		const FSceneView& SceneView = Views[0];
 		const FViewMatrices& ViewMatrices = SceneView.ViewMatrices;
 		const bool bWireframe = mViewFamily.IsWireframe();
-		ID3D12GraphicsCommandList* pCmd = pRHIDevice->GetCommandList();
-		const D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress = LightCB.GpuVA;
-		// Opaque first (writes depth), then translucent (sorted, no depth write).
-		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mOpaqueBatches, bWireframe, LightCBAddress, EMeshPass::BasePass);
-		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mSkyBatches, bWireframe, LightCBAddress, EMeshPass::SkyPass);
-		_DrawBatches(pCmd, pRHIDevice, ViewMatrices, mTranslucentBatches, bWireframe, LightCBAddress, EMeshPass::Translucent);
+		CRHICommandList* CmdList = Device->GetCommandList();
+		const FRHIGpuAddress LightCBAddress = LightCB.GpuAddress;
+		_DrawBatches(CmdList, Device, ViewMatrices, mOpaqueBatches, bWireframe, LightCBAddress, EMeshPass::BasePass);
+		_DrawBatches(CmdList, Device, ViewMatrices, mSkyBatches, bWireframe, LightCBAddress, EMeshPass::SkyPass);
+		_DrawBatches(CmdList, Device, ViewMatrices, mTranslucentBatches, bWireframe, LightCBAddress, EMeshPass::Translucent);
 	}
 
 	void CRenderer::_DrawSort()
@@ -197,97 +177,68 @@ namespace ML
 		mpGraphicPlug->GetDevice()->EndDraw();
 	}
 
-	void CRenderer::_DrawBatches(ID3D12GraphicsCommandList* pCmd, CRHIDevice* pRHIDevice,
+	void CRenderer::_DrawBatches(CRHICommandList* CmdList, CRHIDevice* pRHIDevice,
 		const FViewMatrices& ViewMatrices, const std::vector<FMeshBatch>& Batches, bool bWireframe,
-		D3D12_GPU_VIRTUAL_ADDRESS LightCBAddress, EMeshPass Pass)
+		FRHIGpuAddress  LightCBAddress, EMeshPass Pass)
 	{
 		for (const FMeshBatch& Batch : Batches)
 		{
-			if (nullptr == Batch.LOD
-				|| nullptr == Batch.LOD->IndexBuffer
-				|| nullptr == Batch.VertexFactory
-				|| nullptr == Batch.Material)
+			if (nullptr == Batch.LOD || nullptr == Batch.LOD->IndexBuffer
+				|| nullptr == Batch.VertexFactory || nullptr == Batch.Material)
 			{
 				continue;
 			}
 
-			// The PSO depends on the mesh's vertex layout + blend mode, so it is
-			// resolved per batch and built on first use.
-			CPipelineState* PSO = Batch.Material->GetPipelineState(Batch.VertexFactory, bWireframe, Batch.Material->getCullMode(), Pass);
+			CRHIGraphicsPipelineState* PSO = Batch.Material->GetPipelineState(
+				Batch.VertexFactory, bWireframe, Batch.Material->getCullMode(), Pass);
 			if (nullptr == PSO)
 			{
 				continue;
 			}
-
-			// A material whose shaders sample the base-color texture but whose asset
-			// is missing is skipped rather than drawn with an undefined descriptor.
 			if (Batch.Material->UsesBaseColorTexture() && !Batch.Material->HasBaseColorTexture())
 			{
 				continue;
 			}
 
-			const std::vector<D3D12_VERTEX_BUFFER_VIEW>& VBViews = Batch.VertexFactory->mCachedVerticesViews;
+			const std::vector<FRHIVertexBufferView>& VBViews = Batch.VertexFactory->mCachedVerticesViews;
 			if (VBViews.empty())
 			{
 				continue;
 			}
-			const D3D12_INDEX_BUFFER_VIEW& IndexBufferView = Batch.LOD->IndexBuffer->GetIndexBufferView();
-			// Geometry.
-			pCmd->IASetVertexBuffers(0, (UINT)VBViews.size(), VBViews.data());
-			pCmd->IASetIndexBuffer(&IndexBufferView);
+			const FRHIIndexBufferView IBView = Batch.LOD->IndexBuffer->GetRHIIndexBufferView();
 
-			// Switch PSO / RootSignature (only when the material changes).
-			if (PSO != mCurrentPSO)
-			{
-				mCurrentPSO = PSO;
-				pCmd->SetPipelineState(PSO->GetPipelineState());
-				pCmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-			}
-			ID3D12RootSignature* RS = PSO->GetRootSignature();
-			if (RS != mCurrentRS)
-			{
-				mCurrentRS = RS;
-				pCmd->SetGraphicsRootSignature(mCurrentRS);
-			}
-			const FRootSignatureSlots& Slots = PSO->GetRootSlots();
-			//FMatrix44 MVP = Batch.WorldMatrix * ViewMatrices.ViewProjMatrix;
-			//pCmd->SetGraphicsRoot32BitConstants(Slots.MVP, 16, &MVP, 0);
+			CmdList->SetVertexBuffers(0, static_cast<uint32>(VBViews.size()), VBViews.data());
+			CmdList->SetIndexBuffer(IBView);
+			CmdList->SetPipelineState(PSO);   // 内部做 PSO/RS/topology cache
+
+			const FRHIBindingSlots& Slots = PSO->GetBindingSlots();
 			if (Slots.HasPrimitiveCB())
 			{
-				const CDynamicConstantRing::FAllocation PerDraw = mFrameConstants->Alloc(
-					sizeof(FPerDrawConstants), pRHIDevice->GetPendingFrameFenceValue());
-				if (!PerDraw.CpuPtr)
+				const FRHIConstantAllocation PerDraw = mFrameConstants->Alloc(sizeof(FPerDrawConstants), pRHIDevice->GetPendingFrameFenceValue());
+
+				if (!PerDraw.IsValid())
 				{
-					// ring 撞上本帧自己的票（单帧分配量超过容量）→ 跳过这一笔 draw。
-					// 不能带着上一次绑定的 root CBV 继续画：那会用别的物体的 MVP
-					// 渲染当前批次，表现为画面错乱/物体错位，且极难排查。
 					continue;
 				}
-				FPerDrawConstants* Data = static_cast<FPerDrawConstants*>(PerDraw.CpuPtr);
+				FPerDrawConstants* Data = static_cast<FPerDrawConstants*>(PerDraw.CpuData);
 				Data->MVP = Batch.WorldMatrix * ViewMatrices.ViewProjMatrix;
 				Data->World = Batch.WorldMatrix;
-				pCmd->SetGraphicsRootConstantBufferView(Slots.PrimitiveCB, PerDraw.GpuVA);
+				CmdList->SetConstantBuffer(Slots.PrimitiveCB, PerDraw.GpuAddress);
 			}
 			if (Slots.HasLightCB())
 			{
-				pCmd->SetGraphicsRootConstantBufferView(Slots.LightCB, LightCBAddress);
+				CmdList->SetConstantBuffer(Slots.LightCB, LightCBAddress);
 			}
-
 			if (Slots.HasSRVTable() && Batch.Material->HasBaseColorTexture())
 			{
-				const D3D12_GPU_DESCRIPTOR_HANDLE OnlineSRV = pRHIDevice->StageSRV(
-					Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetSRVCPUHandle(),
-					pRHIDevice->GetPendingFrameFenceValue());
-
-				if (0 == OnlineSRV.ptr)
+				const FRHIShaderResourceRef SRV =
+					Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetRHIShaderResource();
+				if (!CmdList->SetShaderResource(Slots.SRVTable, SRV))  // bool 版本
 				{
-					continue;   // online 槽满：跳过这笔，避免带着上一张表的 SRV 画错
+					continue;
 				}
-				ID3D12DescriptorHeap* Heaps[] = { pRHIDevice->GetOnlineSrvHeap() };
-				pCmd->SetDescriptorHeaps(_countof(Heaps), Heaps);
-				pCmd->SetGraphicsRootDescriptorTable(Slots.SRVTable, OnlineSRV);
 			}
-			pCmd->DrawIndexedInstanced(Batch.Element.NumIndices, 1, Batch.Element.FirstIndex, Batch.Element.BaseVertex, 0);
+			CmdList->DrawIndexed(Batch.Element.NumIndices, Batch.Element.FirstIndex, Batch.Element.BaseVertex);
 		}
 	}
 

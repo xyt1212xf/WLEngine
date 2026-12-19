@@ -35,6 +35,7 @@
     <ClCompile Include="DeferredDestroyQueue.cpp" />
     <ClCompile Include="DirectionalLight.cpp" />
     <ClCompile Include="DirectionalLightComponent.cpp" />
+    <ClCompile Include="DX12CommandList.cpp" />
     <ClCompile Include="DX12Device.cpp" />
     <ClCompile Include="DX12PipelineState.cpp" />
     <ClCompile Include="DX12RHIbuffer.cpp" />
@@ -82,7 +83,7 @@
     <ClCompile Include="MLEngine.cpp" />
     <ClCompile Include="Object.cpp" />
     <ClCompile Include="OnlineDescriptorHeap.cpp" />
-    <ClCompile Include="PipelineState.cpp" />
+    <ClCompile Include="PipelineStateCache.cpp" />
     <ClCompile Include="Plug.cpp" />
     <ClCompile Include="PointLight.cpp" />
     <ClCompile Include="PointLightComponent.cpp" />
@@ -91,6 +92,7 @@
     <ClCompile Include="Refcount.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="RHIbuffer.cpp" />
+    <ClCompile Include="RHIResources.cpp" />
     <ClCompile Include="Scene.cpp" />
     <ClCompile Include="SceneComponent.cpp" />
     <ClCompile Include="SceneViewFamily.cpp" />
@@ -140,10 +142,9 @@
     <ClInclude Include="D3D12StateCache.h" />
     <ClInclude Include="DeferredDestroyQueue.h" />
     <ClInclude Include="DefineType.h" />
-    <ClInclude Include="Device.h" />
-    <ClInclude Include="DeviceHeader.h" />
     <ClInclude Include="DirectionalLight.h" />
     <ClInclude Include="DirectionalLightComponent.h" />
+    <ClInclude Include="DX12CommandList.h" />
     <ClInclude Include="DX12Device.h" />
     <ClInclude Include="DX12PipelineState.h" />
     <ClInclude Include="DX12RHIbuffer.h" />
@@ -200,7 +201,7 @@
     <ClInclude Include="NumericLimits.h" />
     <ClInclude Include="Object.h" />
     <ClInclude Include="OnlineDescriptorHeap.h" />
-    <ClInclude Include="PipelineState.h" />
+    <ClInclude Include="PipelineStateCache.h" />
     <ClInclude Include="Plug.h" />
     <ClInclude Include="PointLight.h" />
     <ClInclude Include="PointLightComponent.h" />
@@ -209,7 +210,13 @@
     <ClInclude Include="Refcount.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="RHIbuffer.h" />
+    <ClInclude Include="RHICommandList.h" />
+    <ClInclude Include="RHIDevice.h" />
+    <ClInclude Include="RHIEnums.h" />
+    <ClInclude Include="RHIResources.h" />
     <ClInclude Include="RHItexture.h" />
+    <ClInclude Include="RHITraits.h" />
+    <ClInclude Include="RHITypes.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="SceneComponent.h" />
     <ClInclude Include="SceneTypes.h" />

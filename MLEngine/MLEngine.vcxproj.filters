@@ -270,9 +270,6 @@
     <ClCompile Include="TexturedShader.cpp">
       <Filter>Core\Draw\Shader</Filter>
     </ClCompile>
-    <ClCompile Include="PipelineState.cpp">
-      <Filter>Core\Devices</Filter>
-    </ClCompile>
     <ClCompile Include="DX12PipelineState.cpp">
       <Filter>Core\Devices\DX12</Filter>
     </ClCompile>
@@ -396,6 +393,15 @@
     <ClCompile Include="CameraController.cpp">
       <Filter>GameFrame\Input</Filter>
     </ClCompile>
+    <ClCompile Include="RHIResources.cpp">
+      <Filter>Core\Devices</Filter>
+    </ClCompile>
+    <ClCompile Include="PipelineStateCache.cpp">
+      <Filter>Core\Devices</Filter>
+    </ClCompile>
+    <ClCompile Include="DX12CommandList.cpp">
+      <Filter>Core\Devices\DX12</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="MLEngine.h">
@@ -448,9 +454,6 @@
     </ClInclude>
     <ClInclude Include="DX12Device.h">
       <Filter>Core\Devices\DX12</Filter>
-    </ClInclude>
-    <ClInclude Include="Device.h">
-      <Filter>Core\Devices</Filter>
     </ClInclude>
     <ClInclude Include="UnrealTemplate.h">
       <Filter>Core\TemplateLib</Filter>
@@ -626,9 +629,6 @@
     <ClInclude Include="TexturedShader.h">
       <Filter>Core\Draw\Shader</Filter>
     </ClInclude>
-    <ClInclude Include="PipelineState.h">
-      <Filter>Core\Devices</Filter>
-    </ClInclude>
     <ClInclude Include="DX12PipelineState.h">
       <Filter>Core\Devices\DX12</Filter>
     </ClInclude>
@@ -764,8 +764,29 @@
     <ClInclude Include="Controller.h">
       <Filter>GameFrame</Filter>
     </ClInclude>
-    <ClInclude Include="DeviceHeader.h">
+    <ClInclude Include="RHIResources.h">
       <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="RHIEnums.h">
+      <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="RHITraits.h">
+      <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="PipelineStateCache.h">
+      <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="RHIDevice.h">
+      <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="RHITypes.h">
+      <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="RHICommandList.h">
+      <Filter>Core\Devices</Filter>
+    </ClInclude>
+    <ClInclude Include="DX12CommandList.h">
+      <Filter>Core\Devices\DX12</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

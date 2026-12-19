@@ -3,15 +3,15 @@
 #include "d3dx12.h"
 #include <dxgi1_6.h>
 #include "Common.h"
-#include "Refcount.h"
 #include "OnlineDescriptorHeap.h"
 #include "D3D12RHICommon.h"
+#include "RHIDevice.h"
+#include "RHICommandList.h"
 
 namespace ML
 {
-
-
-	class CDX12RHIDevice : public CRefcount
+	class CDX12CommandList;   // namespace 内前置声明即可，成员用指针
+	class CDX12RHIDevice : public CRHIDevice
 	{
 		friend class CGraphicPlug;
 	public:
@@ -27,10 +27,14 @@ namespace ML
 
 		CDX12RHIDevice();
 		virtual ~CDX12RHIDevice();
-		void BeginDraw();
-		void EndDraw();
+		virtual void BeginDraw() final;
+		virtual void EndDraw() final;
+
+		virtual CRHICommandList* GetCommandList() final;
+		virtual CRHIConstantBufferRing* GetConstantRing() const final;
+
 		ID3D12Device* GetDevice() const;
-		ID3D12GraphicsCommandList* GetCommandList() const;
+		ID3D12GraphicsCommandList* GetNativeCommandList() const;
 		void ExecuteUploadAndWait(ID3D12GraphicsCommandList* UploadList);
 		bool initDevice(HWND hWnd);
 
@@ -82,7 +86,7 @@ namespace ML
 		// base-color fetch until per-material sampler states arrive.
 		D3D12_GPU_DESCRIPTOR_HANDLE GetStaticSamplerGPUHandle() const;
 
-		UINT64 GetPendingFrameFenceValue() const
+		virtual UINT64 GetPendingFrameFenceValue() const final
 		{
 			return mFenceValue;
 		}
@@ -93,19 +97,19 @@ namespace ML
 		}
 
 
-		bool IsFrameFenceComplete(UINT64 Value) const
+		virtual bool IsFrameFenceComplete(uint64 Value) const final
 		{
 			return mFence && mFence->GetCompletedValue() >= Value;
 		}
 
 		// GPU 已实际完成的票据值（UE: fence GetCompletedValue）。
-		UINT64 GetCompletedFrameFenceValue() const
+		virtual UINT64 GetCompletedFrameFenceValue() const final
 		{
 			return mFence ? mFence->GetCompletedValue() : 0;
 		}
 
 		// CPU 阻塞等待帧 fence 达到指定值（复用现有 mFenceEvent）。
-		void WaitForFrameFenceValue(UINT64 Value);
+		virtual void WaitForFrameFenceValue(uint64 Value) final;
 
 	private:
 		void _GetHardwareAdapter(_In_ IDXGIFactory1* pFactory, _Outptr_result_maybenull_ IDXGIAdapter1** ppAdapter, bool requestHighPerformanceAdapter = true);
@@ -115,6 +119,8 @@ namespace ML
 		bool _InitShaderVisibleHeaps();
 
 	private:
+		CDX12CommandList* mRHICommandList = nullptr;
+		CRHIConstantBufferRing* mConstantRing = nullptr;
 		CD3D12Adapter* mpParentAdapter = nullptr;
 		FRHIGPUMask mGPUMask = FRHIGPUMask::GPU0();
 		UINT32 mRtvDescriptorSize = 0;

@@ -4,24 +4,47 @@
 #include "GlobalShader.h"
 #include "ShaderMgr.h"
 #include "MLEngine.h"
-#include "PipelineState.h"
 #include "Refcount.h"
 #include "VertexStreamFactory.h"
-
+#include "PipelineStateCache.h"
+#include "RHIResources.h"
 
 
 namespace ML
 {
-	// CULL_MODE (DeviceHeader.h) -> D3D12_CULL_MODE (d3d12.h): both NONE=1/FRONT=2/BACK=3.
-	// Map by symbol rather than static_cast so the two enums stay decoupled if either changes.
-	D3D12_CULL_MODE ToD3D12CullMode(CULL_MODE InMode) 
+	namespace
 	{
-		switch (InMode)
+		EPixelFormat FromDXGIFormat(DXGI_FORMAT F)
 		{
-		case CULL_MODE_FRONT: return D3D12_CULL_MODE_FRONT;
-		case CULL_MODE_BACK:  return D3D12_CULL_MODE_BACK;
-		case CULL_MODE_NONE:
-		default:              return D3D12_CULL_MODE_NONE;
+			switch (F)
+			{
+			case DXGI_FORMAT_R32_FLOAT:          return EPixelFormat::R32_FLOAT;
+			case DXGI_FORMAT_R32G32_FLOAT:       return EPixelFormat::R32G32_FLOAT;
+			case DXGI_FORMAT_R32G32B32_FLOAT:    return EPixelFormat::R32G32B32_FLOAT;
+			case DXGI_FORMAT_R32G32B32A32_FLOAT: return EPixelFormat::R32G32B32A32_FLOAT;
+			case DXGI_FORMAT_R16G16B16A16_UNORM: return EPixelFormat::R16G16B16A16_UNORM;
+			case DXGI_FORMAT_R8G8B8A8_UNORM:     return EPixelFormat::R8G8B8A8_UNORM;
+			case DXGI_FORMAT_D32_FLOAT:
+			default:                              return EPixelFormat::D32_FLOAT;
+			}
+		}
+
+		std::vector<FVertexElement> ToVertexElements(const std::vector<D3D12_INPUT_ELEMENT_DESC>& Input)
+		{
+			std::vector<FVertexElement> Result;
+			Result.reserve(Input.size());
+			for (const D3D12_INPUT_ELEMENT_DESC& E : Input)
+			{
+				FVertexElement V;
+				V.SemanticName = E.SemanticName;
+				V.SemanticIndex = static_cast<uint8>(E.SemanticIndex);
+				V.Format = FromDXGIFormat(E.Format);
+				V.StreamIndex = static_cast<uint8>(E.InputSlot);
+				V.Offset = E.AlignedByteOffset;
+				V.bUseInstanceIndex = (E.InputSlotClass == D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA);
+				Result.push_back(V);
+			}
+			return Result;
 		}
 	}
 
@@ -84,7 +107,7 @@ namespace ML
 		return nullptr;
 	}
 
-	CPipelineState* CMaterial::GetPipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe/*=false*/, CULL_MODE cullmode/*=CULL_MODE_NONE*/, EMeshPass Pass /*= EMeshPass::BasePass*/)
+	CRHIGraphicsPipelineState* CMaterial::GetPipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe/*=false*/, CULL_MODE cullmode/*=CULL_MODE_NONE*/, EMeshPass Pass /*= EMeshPass::BasePass*/)
 	{
 		const std::vector<D3D12_INPUT_ELEMENT_DESC>* LayoutPtr = SelectInputLayout(InVertexFactory);
 		if (nullptr == LayoutPtr)
@@ -110,66 +133,55 @@ namespace ML
 		FGraphicsPipelineStateInitializer Init;
 		Init.VS = mVertexShader;
 		Init.PS = mPixelShader;
-		Init.InputLayout = *LayoutPtr;
-		Init.RootSigDesc = BuildRootSignatureDesc();
-		Init.FillMode = bWireframe ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
-		Init.CullMode = ToD3D12CullMode(cullmode);
+		Init.InputLayout = ToVertexElements(*LayoutPtr);
+		Init.RootBinding = BuildRootSignatureDesc();
+		Init.FillMode = bWireframe ? ERasterizerFillMode::Wireframe : ERasterizerFillMode::Solid;
+		Init.CullMode = cullmode;
 		Init.BlendMode = BlendMode;
 		Init.Pass = Pass;
 		// DepthStencilFormat / RenderTargetFormat / TopologyType / SampleCount keep defaults.
 
-		return FPipelineStateCache::Get().GetOrCreate(Init,
-			[this](const FGraphicsPipelineStateInitializer& InInit) -> CPipelineState*
+		CRHIGraphicsPipelineState* Cached = FPipelineStateCache::Get().GetOrCreate(Init,
+			[this](const FGraphicsPipelineStateInitializer& InInit) -> CRHIGraphicsPipelineState*
 			{
 				return CreatePipelineState(InInit);
 			});
+		return Cached;
 	}
 
-	CPipelineState* CMaterial::CreatePipelineState(const FGraphicsPipelineStateInitializer& Init)
+	CRHIGraphicsPipelineState* CMaterial::CreatePipelineState(const FGraphicsPipelineStateInitializer& Init)
 	{
-		CPipelineState* PSO = new CPipelineState();
-		if (!PSO->Create(Init))
+		CRHIGraphicsPipelineState* PSO = RHICreateGraphicsPipelineState(Init);
+		if (nullptr == PSO)
 		{
 			OutputDebugStringA("CMaterial::CreatePipelineState: PSO creation failed\n");
-			SafeDelete(PSO);
-			return nullptr;
 		}
 		return PSO;
 	}
 
-	FRootSignatureDesc CMaterial::BuildRootSignatureDesc() const
+	FRHIRootBindingLayout CMaterial::BuildRootSignatureDesc() const
 	{
-		FRootSignatureDesc Desc;
+		FRHIRootBindingLayout Desc;
 		Desc.PrimitiveCBCount = 1;
 		Desc.LightingCount = 16;
 		Desc.SRVDescriptorCount = bUsesBaseColorTexture ? 1u : 0u;
 		Desc.SamplerDescriptorCount = 0;
 
-		auto FillStaticSampler = [&](UINT Slot, D3D12_FILTER Filter,
-			D3D12_TEXTURE_ADDRESS_MODE Addr, UINT ShaderReg)
-			{
-				D3D12_STATIC_SAMPLER_DESC& S = Desc.StaticSamplers[Slot];
-				S.Filter = Filter;
-				S.AddressU = S.AddressV = S.AddressW = Addr;
-				S.MipLODBias = 0.0f;
-				S.MaxAnisotropy = (Filter == D3D12_FILTER_ANISOTROPIC) ? 4u : 1u;
-				S.ComparisonFunc = D3D12_COMPARISON_FUNC_LESS;
-				S.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
-				S.MinLOD = 0.0f; S.MaxLOD = D3D12_FLOAT32_MAX;
-				S.ShaderRegister = ShaderReg;
-				S.RegisterSpace = 0;
-				S.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-				S.BorderColor = (Slot == FRootSignatureDesc::MaxStaticSamplers)
-					? D3D12_STATIC_BORDER_COLOR_OPAQUE_WHITE : D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
-			};
-
-		FillStaticSampler(0, D3D12_FILTER_MIN_MAG_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_WRAP, 0);
-		FillStaticSampler(1, D3D12_FILTER_MIN_MAG_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_CLAMP, 1);
-		FillStaticSampler(2, D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_WRAP, 2);
-		FillStaticSampler(3, D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_CLAMP, 3);
-		FillStaticSampler(4, D3D12_FILTER_ANISOTROPIC, D3D12_TEXTURE_ADDRESS_MODE_WRAP, 4);
-		FillStaticSampler(5, D3D12_FILTER_ANISOTROPIC, D3D12_TEXTURE_ADDRESS_MODE_CLAMP, 5);
-		Desc.StaticSamplerCount = FRootSignatureDesc::MaxStaticSamplers;
+		auto FillStaticSampler = [&](uint32 Slot, EFilter Filter, ETextureAddressMode Addr, uint8 ShaderReg)
+		{
+			FRHIRootBindingLayout::FStaticSampler& S = Desc.StaticSamplers[Slot];
+			S.Filter = Filter;
+			S.AddressU = S.AddressV = S.AddressW = Addr;
+			S.ShaderRegister = ShaderReg;
+			S.MaxAnisotropy = (Filter == EFilter::Anisotropic) ? 4u : 1u;
+		};
+		FillStaticSampler(0, EFilter::Point,       ETextureAddressMode::Wrap,  0);
+		FillStaticSampler(1, EFilter::Point,       ETextureAddressMode::Clamp, 1);
+		FillStaticSampler(2, EFilter::Linear,      ETextureAddressMode::Wrap,  2);
+		FillStaticSampler(3, EFilter::Linear,      ETextureAddressMode::Clamp, 3);
+		FillStaticSampler(4, EFilter::Anisotropic, ETextureAddressMode::Wrap,  4);
+		FillStaticSampler(5, EFilter::Anisotropic, ETextureAddressMode::Clamp, 5);
+		Desc.StaticSamplerCount = FRHIRootBindingLayout::MaxStaticSamplers;
 		return Desc;
 	}
 

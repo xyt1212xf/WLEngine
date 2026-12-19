@@ -1,6 +1,6 @@
 ﻿#pragma once
 #include "Refcount.h"
-#include "Device.h"
+#include "DX12Device.h"
 
 namespace ML
 {
@@ -24,6 +24,7 @@ namespace ML
 
 		D3D12_VERTEX_BUFFER_VIEW GetVertexBufferView();
 		D3D12_INDEX_BUFFER_VIEW GetIndexBufferView();
+		FRHIIndexBufferView GetRHIIndexBufferView();
 		D3D12_CONSTANT_BUFFER_VIEW_DESC GetConstantBufferViewDesc();
 
 		void UpdateData(const void* InData, uint32 InBytes);

@@ -52,7 +52,7 @@ namespace ML
 		}
 
 		CGraphicPlug* pPlug = GEngine ? GEngine->GetPlugs<CGraphicPlug>() : nullptr;
-		CDX12RHIDevice* pRHIDevice = pPlug ? pPlug->GetDevice() : nullptr;
+		CDX12RHIDevice* pRHIDevice = pPlug ? pPlug->GetDX12Device() : nullptr;
 		ID3D12Device* pDevice = pRHIDevice ? pRHIDevice->GetDevice() : nullptr;
 		if (nullptr == pDevice)
 		{
@@ -191,7 +191,7 @@ namespace ML
 		if (bHasSRV)
 		{
 			CGraphicPlug* pPlug = GEngine ? GEngine->GetPlugs<CGraphicPlug>() : nullptr;
-			CDX12RHIDevice* pRHIDevice = pPlug ? pPlug->GetDevice() : nullptr;
+			CDX12RHIDevice* pRHIDevice = pPlug ? pPlug->GetDX12Device() : nullptr;
 		
 			if (pRHIDevice)
 			{
@@ -216,7 +216,15 @@ namespace ML
 			return Handle;
 		}
 		CGraphicPlug* pPlug = GEngine ? GEngine->GetPlugs<CGraphicPlug>() : nullptr;
-		CDX12RHIDevice* pRHIDevice = pPlug ? pPlug->GetDevice() : nullptr;
+		CDX12RHIDevice* pRHIDevice = pPlug ? pPlug->GetDX12Device() : nullptr;
 		return pRHIDevice ? pRHIDevice->GetSRVCPUHandle(SRVSlot) : Handle;
 	}
+
+	FRHIShaderResourceRef CDX12RHITexture2D::GetRHIShaderResource() const
+	{
+		FRHIShaderResourceRef Ref = {};
+		Ref.OfflineHandle = GetSRVCPUHandle().ptr;
+		return Ref;
+	}
+
 }

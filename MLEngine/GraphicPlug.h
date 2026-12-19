@@ -3,6 +3,7 @@
 namespace ML
 {
 	class CRHIDevice;
+	class CDX12RHIDevice;
 	class CRenderer;
 	class CMaterial;
 	class CStaticVertexFactory;
@@ -18,7 +19,9 @@ namespace ML
 		virtual bool UnInitialise()override final;
 		virtual void Process(float DeltaSeconds) const override final;
 		virtual void Start() override final;
+
 		CRHIDevice* GetDevice();
+		CDX12RHIDevice* GetDX12Device();
 
 		CMaterial* GetDefaultMaterial() const { return mpDefaultMaterial; }
 
@@ -26,7 +29,8 @@ namespace ML
 		bool InitRenderer();
 
 	private:
-		CRHIDevice*	mpDeviceBase = nullptr;
+		CRHIDevice*		mpDeviceBase = nullptr;
+		CDX12RHIDevice*	mpDX12Device = nullptr;
 		CRenderer*		mpRenderer = nullptr;
 		CMaterial*		mpDefaultMaterial = nullptr;
 		CD3D12Adapter* mpAdapter = nullptr;

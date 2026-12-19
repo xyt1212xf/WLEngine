@@ -2,32 +2,20 @@
 #include <d3d12.h>
 #include "Object.h"
 #include "Common.h"
-#include "DeviceHeader.h"
 #include "MeshBatch.h"
+#include "RHIEnums.h"
 
 namespace ML
 {
-	// UE: UMaterial::BlendMode (EMaterialBlendMode).
-	// Drives the PSO blend state + depth-write mask, and (later) which render
-	// list the primitive lands in (opaque vs translucent). A bool could not
-	// express BLEND_Masked: masked reads alpha like a transparent material but
-	// still writes depth and sorts with the opaque pass, so it is NOT "translucent".
-	enum class EBlendMode : uint8
-	{
-		BLEND_Opaque = 0,   // no blending, writes depth
-		BLEND_Masked,       // alpha-test cutout, no blending, writes depth
-		BLEND_Translucent,  // alpha blending, no depth write
-		BLEND_Additive,     // src + dst, no depth write
-		BLEND_Modulate,     // src * dst, no depth write
-	};
+
 
 	class CShader;
 	class CGlobalShader;
-	class CPipelineState;
 	class CVertexStreamFactory;
+	class CRHIGraphicsPipelineState;
 	class CTexture2D;
 	struct FGraphicsPipelineStateInitializer;
-	struct FRootSignatureDesc;
+	struct FRHIRootBindingLayout;
 
 	// Engine material asset (CObject subclass).
 	// UE counterpart: UMaterial + FMaterial (merged in P0: no per-draw parameter
@@ -120,7 +108,7 @@ namespace ML
 		// cullmode folds into the cache key so BACK/FRONT/NONE never share one PSO
 		// (same layout, different rasterizer state). UE bakes rasterizer state into
 		// the full PSO hash, not the layout hash.
-		CPipelineState* GetPipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe = false, CULL_MODE cullmode = CULL_MODE_NONE, EMeshPass Pass = EMeshPass::BasePass);
+		CRHIGraphicsPipelineState* GetPipelineState(const CVertexStreamFactory* InVertexFactory, bool bWireframe = false, CULL_MODE cullmode = CULL_MODE_NONE, EMeshPass Pass = EMeshPass::BasePass);
 
 		// Drops every cached PSO (releases the GPU objects behind them).
 		void ReleasePipelineStates();
@@ -177,8 +165,8 @@ namespace ML
 		// Blend mode: opaque by default, matching UE's BLEND_Opaque material default.
 		EBlendMode BlendMode = EBlendMode::BLEND_Opaque;
 
-		CPipelineState* CreatePipelineState(const FGraphicsPipelineStateInitializer& Init);
-		FRootSignatureDesc BuildRootSignatureDesc() const;
+		CRHIGraphicsPipelineState* CreatePipelineState(const FGraphicsPipelineStateInitializer& Init);
+		FRHIRootBindingLayout BuildRootSignatureDesc() const;
 		const std::vector<D3D12_INPUT_ELEMENT_DESC>* SelectInputLayout(const CVertexStreamFactory* InVertexFactory) const;
 	};
 }

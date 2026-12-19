@@ -1,8 +1,7 @@
 ﻿#pragma once
-#include "Refcount.h"
-#include "Device.h"
 #include <d3d12.h>
-#include <vector>
+#include "Refcount.h"
+#include "DX12Device.h"
 
 namespace ML
 {
@@ -46,6 +45,7 @@ namespace ML
 		// GPU handle the renderer feeds to SetGraphicsRootDescriptorTable.
 		// Empty handle when the texture has no SRV (not created / already released).
 		D3D12_CPU_DESCRIPTOR_HANDLE GetSRVCPUHandle() const;
+		FRHIShaderResourceRef GetRHIShaderResource() const;
 
 	protected:
 		// Shared implementation of both public Create overloads. bArrayView

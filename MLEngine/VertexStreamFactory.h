@@ -116,7 +116,7 @@ namespace ML
 	public:
 		FMeshVertexSchema Schema;
 		uint32 NumVertices = 0;
-		std::vector<D3D12_VERTEX_BUFFER_VIEW> mCachedVerticesViews;
+		std::vector<FRHIVertexBufferView> mCachedVerticesViews;
 		std::vector<D3D12_INPUT_ELEMENT_DESC> mCachedInputLayout;
 	};
 

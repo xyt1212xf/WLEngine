@@ -22,7 +22,7 @@ namespace ML
 		mType = InType;
 		mDataSize = InSize;
 		mStride = InStride;
-		CRHIDevice* pRHIDevice = GEngine->GetPlugs<CGraphicPlug>()->GetDevice();
+		CDX12RHIDevice* pRHIDevice = GEngine->GetPlugs<CGraphicPlug>()->GetDX12Device();
 
 		if (ID3D12Device* Device = pRHIDevice->GetDevice())
 		{
@@ -234,6 +234,16 @@ namespace ML
 		IndexView.SizeInBytes = mDataSize;
 		IndexView.Format = (mStride == sizeof(uint16)) ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
 		return IndexView;
+	}
+
+	FRHIIndexBufferView CDX12RHIBuffer::GetRHIIndexBufferView()
+	{
+		const D3D12_INDEX_BUFFER_VIEW Native = GetIndexBufferView();
+		FRHIIndexBufferView View = {};
+		View.BufferLocation = Native.BufferLocation;
+		View.SizeInBytes = Native.SizeInBytes;
+		View.Format = (Native.Format == DXGI_FORMAT_R16_UINT) ? ERHIIndexFormat::UInt16 : ERHIIndexFormat::UInt32;
+		return View;
 	}
 
 	D3D12_CONSTANT_BUFFER_VIEW_DESC CDX12RHIBuffer::GetConstantBufferViewDesc() 

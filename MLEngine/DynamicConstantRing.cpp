@@ -8,7 +8,7 @@ namespace ML
 		return (Bytes + kCBAlignment - 1) & ~(kCBAlignment - 1);
 	}
 
-	bool CDynamicConstantRing::Create(CRHIDevice* InDevice, uint32 InPageSize /*= 1u << 20*/)
+	bool CDynamicConstantRing::Create(CDX12RHIDevice* InDevice, uint32 InPageSize /*= 64u * 1024u*/)
 	{
 		Release();
 		if (!InDevice || !InDevice->GetDevice() || InPageSize == 0)
@@ -25,9 +25,9 @@ namespace ML
 		return true;
 	}
 
-	CDynamicConstantRing::FAllocation CDynamicConstantRing::Alloc(uint32 InBytes, uint64 FenceOfThisFrame)
+	FRHIConstantAllocation  CDynamicConstantRing::Alloc(uint32 InBytes, uint64 FenceOfThisFrame)
 	{
-		FAllocation Result;
+		FRHIConstantAllocation Result;
 		if (!IsValid() || InBytes == 0)
 		{
 			return Result;
@@ -56,8 +56,8 @@ namespace ML
 		mCurrentPage->Offset += Size;
 		mCurrentPage->FrameFence = FenceOfThisFrame;
 
-		Result.CpuPtr = mCurrentPage->CpuBase + Offset;
-		Result.GpuVA = mCurrentPage->GpuBase + Offset;
+		Result.CpuData = mCurrentPage->CpuBase + Offset;
+		Result.GpuAddress = mCurrentPage->GpuBase + Offset;
 		return Result;
 	}
 
