@@ -20,7 +20,7 @@ namespace ML
 
 		 
 		// MaxSRVDescriptors 注释更新为 offline heap 语义，值从 1024 提到 4096：
-		static constexpr UINT32 MaxSRVDescriptors = 4096;   // offline(CPU-only) 纹理 SRV 槽数
+		static constexpr UINT32 MaxSRVDescriptors = 16384;   // offline(CPU-only) 纹理 SRV 槽数
 
 		// 新增：单帧 online 描述符槽容量（UE block size）
 		static constexpr UINT32 OnlineSRVSlotCapacity = 4096;

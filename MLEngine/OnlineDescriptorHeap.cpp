@@ -60,7 +60,9 @@ namespace ML
 			// NumSlots(4) > FrameCount(2)，且 _Flush 在 BeginDraw（已等 2 帧前
 			// fence）之后执行，所以这里等的是 4 帧前的 fence，必然已完成 → 立即返回。
 			mActiveFence = FenceOfThisFrame;
-			mSlot = (mSlot + 1) % NumSlots;
+			//mSlot = (mSlot + 1) % NumSlots;
+			static_assert((NumSlots & (NumSlots - 1)) == 0, "NumSlots 必须是 2 的幂才能用位掩码取模");
+			mSlot = (mSlot + 1) & (NumSlots - 1);
 			mSlotHead = 0;
 			mDevice->WaitForFrameFenceValue(mSlotFences[mSlot]);
 		}

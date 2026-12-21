@@ -91,22 +91,23 @@ namespace ML
 
 	void CRenderer::_Flush()
 	{
+		const std::vector<FSceneView>& Views = mViewFamily.GetViews();
+		if (Views.empty())
+		{
+			return;
+		}
 		CRHIDevice* Device = mpGraphicPlug->GetDevice();
 		const uint64 CompletedFence = Device->GetCompletedFrameFenceValue();
 		CFenceDeferredDestroyQueue::Get().Flush(CompletedFence);
 
-		FRHIConstantAllocation LightCB = mFrameConstants->Alloc( sizeof(FLightFrameConstants), Device->GetPendingFrameFenceValue());
+		FRHIConstantAllocation LightCB = mFrameConstants->Alloc(sizeof(FLightFrameConstants), Device->GetPendingFrameFenceValue());
 		if (!LightCB.IsValid())
 		{
 			return;
 		}
 		memcpy(LightCB.CpuData, &FrameLights, sizeof(FLightFrameConstants));
 
-		const std::vector<FSceneView>& Views = mViewFamily.GetViews();
-		if (Views.empty())
-		{
-			return;
-		}
+
 		const FSceneView& SceneView = Views[0];
 		const FViewMatrices& ViewMatrices = SceneView.ViewMatrices;
 		const bool bWireframe = mViewFamily.IsWireframe();
@@ -231,8 +232,7 @@ namespace ML
 			}
 			if (Slots.HasSRVTable() && Batch.Material->HasBaseColorTexture())
 			{
-				const FRHIShaderResourceRef SRV =
-					Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetRHIShaderResource();
+				const FRHIShaderResourceRef SRV = Batch.Material->GetBaseColorTexture()->GetRHITexture()->GetRHIShaderResource();
 				if (!CmdList->SetShaderResource(Slots.SRVTable, SRV))  // bool 版本
 				{
 					continue;

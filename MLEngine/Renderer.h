@@ -70,7 +70,6 @@ namespace ML
 	private:
 		CGraphicPlug*	mpGraphicPlug = nullptr;
 		CRHIConstantBufferRing*	mFrameConstants = nullptr;
-		CRHIGraphicsPipelineState* mCurrentPSO = nullptr;
 
 		// UE: FSceneViewFamily — owns the per-frame draw-mode show flags that
 		// every PSO built by the materials inherits. Defaults to Lit (solid).

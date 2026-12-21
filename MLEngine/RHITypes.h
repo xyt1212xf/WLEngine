@@ -15,10 +15,25 @@ namespace ML
 		uint32 SRVTable = Invalid;
 		uint32 SamplerTable = Invalid;
 
-		bool HasPrimitiveCB() const { return Invalid != PrimitiveCB; }
-		bool HasLightCB()     const { return Invalid != LightCB; }
-		bool HasSRVTable()    const { return Invalid != SRVTable; }
-		bool HasSampler()     const { return Invalid != SamplerTable; }
+		bool HasPrimitiveCB() const
+		{
+			return Invalid != PrimitiveCB;
+		}
+
+		bool HasLightCB()     const
+		{
+			return Invalid != LightCB;
+		}
+
+		bool HasSRVTable()    const
+		{
+			return Invalid != SRVTable;
+		}
+
+		bool HasSampler()     const
+		{
+			return Invalid != SamplerTable;
+		}
 	};
 
 	// 一次常量分配：CPU 写 CpuData，GPU 侧绑定 GpuAddress。
@@ -26,17 +41,27 @@ namespace ML
 	{
 		void* CpuData = nullptr;
 		FRHIGpuAddress GpuAddress = 0;
-		bool IsValid() const { return CpuData != nullptr; }
+		bool IsValid() const
+		{
+			return CpuData != nullptr;
+		}
 	};
 
 	// 离线 SRV 的 opaque 引用（D3D12: CPU descriptor handle.ptr）。
 	struct FRHIShaderResourceRef
 	{
 		FRHIGpuAddress OfflineHandle = 0;
-		bool IsValid() const { return OfflineHandle != 0; }
+		bool IsValid() const
+		{
+			return OfflineHandle != 0;
+		}
 	};
 
-	enum class ERHIIndexFormat : uint8 { UInt16, UInt32 };
+	enum class ERHIIndexFormat : uint8
+	{
+		UInt16,
+		UInt32
+	};
 
 	struct FRHIVertexBufferView
 	{
@@ -59,6 +84,9 @@ namespace ML
 		void* CpuData = nullptr;
 		FRHIGpuAddress GpuAddress = 0;
 		uint64 NativeHandle = 0;
-		bool IsValid() const { return CpuData != nullptr; }
+		bool IsValid() const
+		{
+			return CpuData != nullptr;
+		}
 	};
 }

@@ -577,10 +577,9 @@ namespace ML
 		{
 			return false;
 		}
-
-		std::lock_guard<std::mutex> Lock(mSRVMutex);
-
 		UINT32 Slot = 0;
+		
+		std::lock_guard<std::mutex> Lock(mSRVMutex);
 		if (!mFreeSRVSlots.empty())
 		{
 			Slot = mFreeSRVSlots.back();
@@ -594,7 +593,7 @@ namespace ML
 		{
 			return false;
 		}
-
+		
 		// Writing the view allocates nothing - the GPU reads it straight out of
 		// this heap at draw time, so the slot is the whole "resource" here.
 		mpDevice->CreateShaderResourceView(InResource, &Desc, GetSRVCPUHandle(Slot));
