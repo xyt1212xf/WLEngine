@@ -33,6 +33,9 @@ namespace ML
 		virtual CRHICommandList* GetCommandList() final;
 		virtual CRHIConstantBufferRing* GetConstantRing() const final;
 
+		virtual bool CreateConstantBufferPage(uint32 SizeInBytes, FRHIConstantBufferPage& OutPage) final;
+		virtual void DestroyConstantBufferPage(FRHIConstantBufferPage& Page) final;
+
 		ID3D12Device* GetDevice() const;
 		ID3D12GraphicsCommandList* GetNativeCommandList() const;
 		void ExecuteUploadAndWait(ID3D12GraphicsCommandList* UploadList);

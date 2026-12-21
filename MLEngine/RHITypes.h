@@ -51,4 +51,14 @@ namespace ML
 		uint32 SizeInBytes = 0;
 		ERHIIndexFormat Format = ERHIIndexFormat::UInt32;
 	};
+
+	// 一块可被常量分配器持有的底层 buffer（UE: RHI 创建的 resource）。
+	// NativeHandle 是不透明句柄，只有后端解释它（D3D12 下是 ID3D12Resource*）。
+	struct FRHIConstantBufferPage
+	{
+		void* CpuData = nullptr;
+		FRHIGpuAddress GpuAddress = 0;
+		uint64 NativeHandle = 0;
+		bool IsValid() const { return CpuData != nullptr; }
+	};
 }

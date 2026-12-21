@@ -1,6 +1,8 @@
 ﻿#pragma once
 #include "Common.h"
 #include "Refcount.h"
+#include "RHITypes.h"
+
 namespace ML
 {
 	class CRHICommandList;
@@ -21,6 +23,11 @@ namespace ML
 
 		virtual uint64 GetPendingFrameFenceValue() const = 0;
 		virtual uint64 GetCompletedFrameFenceValue() const = 0;
+		// 平台无关的常量页资源创建/销毁（UE: RHICreateBuffer 的收窄版）。
+		// D3D12 下内部是 CreateCommittedResource + Map。
+		virtual bool CreateConstantBufferPage(uint32 SizeInBytes, FRHIConstantBufferPage& OutPage) = 0;
+		virtual void DestroyConstantBufferPage(FRHIConstantBufferPage& Page) = 0;
+
 		virtual void   WaitForFrameFenceValue(uint64 Value) = 0;
 		virtual bool   IsFrameFenceComplete(uint64 Value) const = 0;
 	};

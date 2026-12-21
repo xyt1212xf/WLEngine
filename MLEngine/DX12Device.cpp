@@ -395,6 +395,52 @@ namespace ML
 		return mConstantRing;
 	}
 
+	bool CDX12RHIDevice::CreateConstantBufferPage(uint32 SizeInBytes, FRHIConstantBufferPage& OutPage)
+	{
+		D3D12_HEAP_PROPERTIES HeapProps = {};
+		HeapProps.Type = D3D12_HEAP_TYPE_UPLOAD;
+
+		D3D12_RESOURCE_DESC Desc = {};
+		Desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+		Desc.Width = SizeInBytes;
+		Desc.Height = 1;
+		Desc.DepthOrArraySize = 1;
+		Desc.MipLevels = 1;
+		Desc.Format = DXGI_FORMAT_UNKNOWN;
+		Desc.SampleDesc.Count = 1;
+		Desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+		Desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+
+		ID3D12Resource* Resource = nullptr;
+		if (FAILED(mpDevice->CreateCommittedResource(
+			&HeapProps, D3D12_HEAP_FLAG_NONE, &Desc,
+			D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&Resource))))
+		{
+			return false;
+		}
+		void* Mapped = nullptr;
+		if (FAILED(Resource->Map(0, nullptr, &Mapped)))
+		{
+			Resource->Release();
+			return false;
+		}
+		OutPage.CpuData = Mapped;
+		OutPage.GpuAddress = Resource->GetGPUVirtualAddress();
+		OutPage.NativeHandle = reinterpret_cast<uint64>(Resource);   // opaque，仅本后端解释
+		return true;
+	}
+
+	void CDX12RHIDevice::DestroyConstantBufferPage(FRHIConstantBufferPage& Page)
+	{
+		if (Page.NativeHandle)
+		{
+			ID3D12Resource* Resource = reinterpret_cast<ID3D12Resource*>(Page.NativeHandle);
+			Resource->Unmap(0, nullptr);
+			Resource->Release();
+		}
+		Page = {};
+	}
+
 	ID3D12Device* CDX12RHIDevice::GetDevice() const
 	{
 		return mpDevice;
