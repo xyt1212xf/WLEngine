@@ -3,7 +3,6 @@
 #include "Renderer.h"
 #include "TimerClock.h"
 #include "RHIbuffer.h"
-#include "GlobalShader.h"
 #include "MaterialMgr.h"
 #include "Material.h"
 #include "SolidColorShader.h"
@@ -49,8 +48,6 @@ namespace ML
 			return false;
 		}
 
-		// Compile all registered global shaders once the device is ready.
-		CGlobalShaderMap::InitGlobalShaders();
 		return true;
 	}
 
@@ -60,7 +57,6 @@ namespace ML
 		// so every RHI-bound object must go before the device itself.
 		SafeDelete(mpRenderer);
 		SafeDelete(mpDefaultMaterial);
-		CGlobalShaderMap::DestroyGlobalShaders();
 		SafeDelete(mpAdapter);
 		SafeDelete(mpDeviceBase);
 		return true;

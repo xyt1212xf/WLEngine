@@ -46,14 +46,14 @@ return {
             Name    = "BlackMat",
             VS      = "CTexturedVS",
             PS      = "CTexturedPS",
-            CullMode = CULL_MODE_BACK,
+            CullMode = CULL_MODE_FRONT,
 			Texture = "Resource/Texture/grass_top.png",
         },
 		{
             Name    = "AlphaBlackMat",
             VS      = "CTexturedVS",
             PS      = "CTexturedPS",
-			CullMode = CULL_MODE_BACK,
+			CullMode = CULL_MODE_FRONT,
             Texture = "Resource/Texture/Voxel/line.png",
             Blend   = "Translucent",   -- 透明材质：渲染器放到透明趟，按距离从远到近画
         },
@@ -61,7 +61,7 @@ return {
             Name    = "LightMat",
             VS      = "CLightVS",
             PS      = "CLightPS",
-			CullMode = CULL_MODE_BACK,
+			CullMode = CULL_MODE_FRONT,
             Texture = "Resource/Texture/DirectionLight.png",
         },
 		{

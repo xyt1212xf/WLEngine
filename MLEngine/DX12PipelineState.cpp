@@ -205,6 +205,7 @@ namespace ML
 			default:                   return D3D12_FILTER_MIN_MAG_MIP_LINEAR;
 			}
 		}
+
 		D3D12_TEXTURE_ADDRESS_MODE ToD3D12Address(ETextureAddressMode A)
 		{
 			switch (A)
@@ -215,6 +216,7 @@ namespace ML
 			default:                          return D3D12_TEXTURE_ADDRESS_MODE_WRAP;
 			}
 		}
+
 		FRootSignatureDesc TranslateRootBinding(const FRHIRootBindingLayout& L)
 		{
 			FRootSignatureDesc D;
@@ -233,13 +235,15 @@ namespace ML
 				Sampler.MaxAnisotropy = S.MaxAnisotropy;
 				Sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_LESS;
 				Sampler.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
-				Sampler.MinLOD = 0.0f; Sampler.MaxLOD = D3D12_FLOAT32_MAX;
+				Sampler.MinLOD = 0.0f;
+				Sampler.MaxLOD = D3D12_FLOAT32_MAX;
 				Sampler.ShaderRegister = S.ShaderRegister;
 				Sampler.RegisterSpace = 0;
 				Sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 			}
 			return D;
 		}
+
 		DXGI_FORMAT ToDXGIFormat(EPixelFormat F)
 		{
 			switch (F)
@@ -376,8 +380,7 @@ namespace ML
 		Desc.VS = Init.VS->GetShaderByteCode();
 		Desc.PS = Init.PS->GetShaderByteCode();
 		Desc.InputLayout = { Layout.data(), (UINT)Layout.size() };
-		Desc.RasterizerState.FillMode = (Init.FillMode == ERasterizerFillMode::Wireframe)
-			? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
+		Desc.RasterizerState.FillMode = (Init.FillMode == ERasterizerFillMode::Wireframe) ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
 		Desc.RasterizerState.CullMode = ToD3D12CullMode(Init.CullMode);  // move this helper here from Material.cpp
 		Desc.RasterizerState.FrontCounterClockwise = TRUE;
 		Desc.RasterizerState.DepthClipEnable = TRUE;
@@ -398,7 +401,6 @@ namespace ML
 		Desc.SampleDesc.Count = Init.SampleCount;
 		return SUCCEEDED(pDevice->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&mpPipelineState)));
 	}
-
 
 	void CDX12PipelineState::Release()
 	{

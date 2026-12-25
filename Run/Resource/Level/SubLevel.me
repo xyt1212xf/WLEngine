@@ -8,7 +8,9 @@
 --
 -- 这里只放几个最简单的程序化几何体 Actor，用来验证流送关卡能被解析/挂载。
 --================================================================================
-
+local CULL_MODE_NONE	= 1
+local CULL_MODE_FRONT	= 2
+local CULL_MODE_BACK	= 3
 return {
     Name = "SubLevel",
 
@@ -18,7 +20,7 @@ return {
             Name    = "SubCubeMat",
             VS      = "CTexturedVS",
             PS      = "CTexturedPS",
-            CullMode = 3,   -- D3D12_CULL_MODE_BACK：封闭立方体剔除背面
+            CullMode = CULL_MODE_FRONT,   -- D3D12_CULL_MODE_BACK：封闭立方体剔除背面
             Texture = "Resource/Texture/grass_top.png",
         },
     },

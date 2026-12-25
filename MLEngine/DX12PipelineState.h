@@ -17,8 +17,11 @@ namespace ML
 		static constexpr UINT MaxStaticSamplers = 6;
 		static constexpr UINT MaxDynamicSamplers = 4;
 		static constexpr UINT DynamicSamplerBaseRegister = MaxStaticSamplers;
-		uint32 PrimitiveCBCount = 0, LightingCount = 0, SRVDescriptorCount = 0,
-			SamplerDescriptorCount = 0, StaticSamplerCount = 0;
+		uint32 PrimitiveCBCount = 0;
+		uint32 LightingCount = 0;
+		uint32 SRVDescriptorCount = 0;
+		uint32 SamplerDescriptorCount = 0;
+		uint32 StaticSamplerCount = 0;
 		D3D12_STATIC_SAMPLER_DESC StaticSamplers[MaxStaticSamplers] = {};
 	};
 

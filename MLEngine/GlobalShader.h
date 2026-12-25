@@ -1,23 +1,25 @@
-#pragma once
+﻿#pragma once
 #include "Shader.h"
+#include "Mgr.h"
 namespace ML
 {
 	class CGlobalShader;
+	class CShaderMgr;
 
 	using FGlobalShaderCreateFn = CGlobalShader * (*)();
 
 	struct FGlobalShaderType
 	{
-		std::string				Name;		
-		std::string				SourceFile;	
-		std::string				EntryPoint;	
-		std::string				Target;		
+		std::string				Name;
+		std::string				SourceFile;
+		std::string				EntryPoint;
+		std::string				Target;
 		FGlobalShaderCreateFn	CreateFn = nullptr;
 	};
 
 	class CGlobalShader : public CShader
 	{
-		friend class CGlobalShaderMap;
+		friend class CShaderMgr;
 	public:
 		const std::string& GetShaderName() const { return mShaderName; }
 
@@ -25,30 +27,15 @@ namespace ML
 		std::string mShaderName;
 	};
 
+	// Compile-time type registry only: IMPLEMENT_GLOBAL_SHADER registers immutable
+		// FGlobalShaderType metadata during static initialization. All runtime state
+		// (compiled shader instances) is owned by CShaderMgr.
 	class CGlobalShaderMap
 	{
 	public:
 		static bool RegisterType(const FGlobalShaderType& InType);
-
-		static bool InitGlobalShaders();
-
-		static void DestroyGlobalShaders();
-
-		static CGlobalShader* GetShader(const std::string& InName);
-
-		template<class T>
-		static T* GetShader()
-		{
-			return static_cast<T*>(GetShader(T::StaticShaderName()));
-		}
-
-	private:
-		static CGlobalShaderMap& Get();
-
-		std::unordered_map<std::string, FGlobalShaderType>	mTypes;		
-		std::unordered_map<std::string, CGlobalShader*>		mInstances;	
+		static const std::unordered_map<std::string, FGlobalShaderType>& GetTypes();
 	};
-
 
 #define DECLARE_GLOBAL_SHADER(ClassName) \
 	public: static const char* StaticShaderName() { return #ClassName; }
@@ -64,5 +51,6 @@ namespace ML
 		_Type.CreateFn	= &_CreateGlobalShader_##ClassName; \
 		return CGlobalShaderMap::RegisterType(_Type); \
 	}();
+
 }
 

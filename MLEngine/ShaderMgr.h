@@ -1,6 +1,5 @@
-#pragma once
+﻿#pragma once
 #include "Mgr.h"
-#include <string>
 #include "Refcount.h"
 
 namespace ML
@@ -34,5 +33,7 @@ namespace ML
 		{
 			return static_cast<T*>(GetShader(T::StaticShaderName()));
 		}
+	private:
+		std::unordered_map<std::string, CGlobalShader*> mInstances;
 	};
 }
